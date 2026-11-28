@@ -172,15 +172,20 @@
   function nameOf(t){return t.name||`${t.lat.toFixed(5)}, ${t.lon.toFixed(5)}`;}
   function clearForm(){editing=null;$("updateStored").disabled=true;$("storeTarget").disabled=false;for(const id of ["targetName","latitude","longitude","targetElevation"])$(id).value="";}
   function parseCoord(value, limit) {
-    let t=value.trim().toUpperCase(); if(!t) return NaN;
-    const h=t.match(/[NSEW]/g)||[]; if(h.length>1||h.some(x=>limit===90?!/[NS]/.test(x):!/[EW]/.test(x))) return NaN;
-    t=t.replace(/[NSEW]/g,"").trim().replace(/[°º'′"″:]/g," ").trim();
-    if(!/^[+-]?\d+(?:\.\d+)?(?:\s+\d+(?:\.\d+)?){0,2}$/.test(t)) return NaN;
-    const v=t.split(/\s+/).map(Number); if(v.slice(1).some(x=>x<0||x>=60))return NaN;
-    if(h.length&&t.startsWith("-")&&/[NE]/.test(h[0]))return NaN;
+    let t=value.trim().toUpperCase().replace(/[−–]/g,"-");
+    const h=t.match(/[NSEW]/g)||[];
+    if(h.length>1||h.some(x=>limit===90?!/[NS]/.test(x):!/[EW]/.test(x)))return NaN;
+    if(h.length&&!/^[NSEW]|[NSEW]$/.test(t))return NaN;
+    t=t.replace(/[NSEW]/g,"").trim().replace(/[°º'′’"″”:]/g," ").trim();
+    if(h.length){const width=limit===90?2:3;const m=t.match(new RegExp(`^(\\d{${width}})(\\d{2})(\\d{2}(?:\\.\\d+)?)$`));if(m)t=m.slice(1).join(" ");else {const dm=t.match(new RegExp(`^(\\d{${width}})(\\d{2}(?:\\.\\d+)?)$`));if(dm)t=dm.slice(1).join(" ");}}
+    if(!/^[+-]?\d+(?:\.\d+)?(?:\s+\d+(?:\.\d+)?){0,2}$/.test(t))return NaN;
+    const v=t.split(/\s+/).map(Number);if(v.slice(1).some(x=>x>=60)||v.slice(0,-1).some(x=>!Number.isInteger(x)))return NaN;
+    if(h.length&&((t.startsWith("-")&&/[NE]/.test(h[0]))||(t.startsWith("+")&&/[SW]/.test(h[0]))))return NaN;
     const n=(t.startsWith("-")||/[SW]/.test(h[0]||"")?-1:1)*(Math.abs(v[0])+(v[1]||0)/60+(v[2]||0)/3600);return Math.abs(n)<=limit?n:NaN;
   }
-  function formTarget(){const lat=parseCoord($("latitude").value,90),lon=parseCoord($("longitude").value,180),t=$("targetElevation").value,elevation=t===""?null:Number(t);if(!Number.isFinite(lat)||!Number.isFinite(lon)||(t!==""&&!Number.isFinite(elevation)))throw Error("Invalid coordinates or altitude");return {name:$("targetName").value.trim(),lat:trunc5(lat),lon:trunc5(lon),elevation};}
+  function parsePair(raw){const t=raw.trim().toUpperCase();let m=t.match(/^(\s*[NS][^NSEW]+)\s*([EW][^NSEW]+)$/)||t.match(/^([^NSEW]+[NS])\s*[,;]?\s*([^NSEW]+[EW])$/)||t.match(/^([^,;]+)[,;]([^,;]+)$/);return m?[parseCoord(m[1].replace(/[,;]$/,""),90),parseCoord(m[2],180)]:null;}
+  function formTarget(){const raw=$("latitude").value, pair=parsePair(raw),lat=pair?pair[0]:parseCoord(raw,90),lon=pair?pair[1]:parseCoord($("longitude").value,180),t=$("targetElevation").value,elevation=t===""?null:Number(t);if(!Number.isFinite(lat)||!Number.isFinite(lon)||(t!==""&&!Number.isFinite(elevation)))throw Error("Invalid coordinates or altitude");return {name:$("targetName").value.trim(),lat:trunc5(lat),lon:trunc5(lon),elevation};}
+  $("latitude").addEventListener("change",()=>{const p=parsePair($("latitude").value);if(p&&p.every(Number.isFinite)){$("latitude").value=trunc5(p[0]);$("longitude").value=trunc5(p[1]);}});
   function fill(t){$("targetName").value=t.name||"";$("latitude").value=trunc5(t.lat);$("longitude").value=trunc5(t.lon);$("targetElevation").value=t.elevation??"";}
   function resetEta(){state.previousRange=null;state.previousTime=null;state.closingRates=[];}
   function select(){$("nextTrack").style.visibility="hidden";$("secondaryArrow").style.visibility="hidden";$("back").disabled=active===0;$("next").disabled=active+1>=route.length;state.target=route[active]||null;resetEta();updateTargetSummary();saveTarget();localStorage.setItem("tvRoute",JSON.stringify({route,active,routeName,routeAngle}));$("routeProgress").replaceChildren(...route.map((t,i)=>{const el=document.createElement("div");el.className=i===active?"active-leg":"inactive-leg";el.textContent=`${i===active?"▶ ":""}${i+1}. ${nameOf(t)}${Number.isFinite(t.elevation)?` · ${t.elevation} ft`:""}${i===route.length-1?" · Destination":""}`;return el;}));$("routeList").textContent=route.map((t,i)=>`${i===active?"▶ ":""}${i+1}. ${t.name||t.lat+", "+t.lon}`).join(" · ");if(state.target&&state.fix)render();}
@@ -298,11 +303,16 @@
     function point(lat,lon,alt){const q=distanceAndBearing(dest.lat,dest.lon,lat,lon),r=q.bearing*Math.PI/180;return {e:q.metres*Math.sin(r),n:q.metres*Math.cos(r),z:datum!==null&&Number.isFinite(alt)?(alt-datum)/FT_PER_METRE*exaggeration:null};}
     const pts=route.map(t=>point(t.lat,t.lon,t.elevation));
     const phone=fix&&Number.isFinite(fix.latitude)&&Number.isFinite(fix.longitude)?point(fix.latitude,fix.longitude,Number.isFinite(fix.altitude)?fix.altitude*FT_PER_METRE:null):null;
-    const radius=10*NM_METRES,step=2*NM_METRES;
-    const scale=Math.max(.000001,(w-16)/(8*NM_METRES));
     const cx=w/2,cy=h*.59;
-    const project=(p,ground=false)=>[cx+p.e*scale,cy-(p.n*.55+(ground?0:p.z??0))*scale];
     const left=14,right=w-14,top=Math.min(h*.42,90+route.length*15),bottom=h-100;
+    const finalLeg=pts.length>1?Math.hypot(pts.at(-2).e,pts.at(-2).n):0;
+    const close=!!(fresh&&phone&&Math.hypot(phone.e,phone.n)<=5.5*NM_METRES&&finalLeg<=5.5*NM_METRES);
+    let scale=Math.min((w-28)/(11*NM_METRES),Math.max(1,cy-top-12)/(5.5*NM_METRES*.55),Math.max(1,bottom-cy-12)/(5.5*NM_METRES*.55));
+    if(!close){for(const p of pts){for(const z of [0,p.z??0]){const y=p.n*.55+z;scale=Math.min(scale,(w/2-24)/Math.max(1,Math.abs(p.e)),Math.max(1,y>=0?cy-top-16:bottom-cy-16)/Math.max(1,Math.abs(y)));}}}
+    scale=Math.max(Number.MIN_VALUE,scale);
+    const radius=Math.max(10*NM_METRES,...pts.map(p=>Math.hypot(p.e,p.n)),Math.hypot(w/2,Math.max(cy-top,bottom-cy)/.55)/scale);
+    const step=([1,2,5,10,20,50,100,200,500,1000].find(n=>n*NM_METRES*scale>=35)||2000)*NM_METRES;
+    const project=(p,ground=false)=>[cx+p.e*scale,cy-(p.n*.55+(ground?0:p.z??0))*scale];
     const inside=p=>{const a=project(p);return a[0]>=left&&a[0]<=right&&a[1]>=top&&a[1]<=bottom&&Math.hypot(p.e,p.n)<=radius;};
     const clipped=p=>{const a=project(p,true),dx=a[0]-cx,dy=a[1]-cy;const k=Math.min(1,radius/Math.max(1,Math.hypot(p.e,p.n)),dx>0?(right-cx)/dx:dx<0?(left-cx)/dx:Infinity,dy>0?(bottom-cy)/dy:dy<0?(top-cy)/dy:Infinity);return {e:p.e*k,n:p.n*k,z:null};};
     c.save();c.beginPath();c.rect(0,top,w,Math.max(0,bottom-top));c.clip();
@@ -319,7 +329,7 @@
     if(phone){const color=fresh?"#ffdb55":"#f07878",a=marker(phone,color,true);if(!inside(phone)){const label=`YOU ${(Math.hypot(phone.e,phone.n)/NM_METRES).toFixed(1)} NM${fresh?"":" STALE"}`;text(label,Math.max(75,Math.min(w-75,a[0])),Math.max(top+25,Math.min(bottom-12,a[1]+(a[1]<cy?18:-12))),color,12,"center");}else text("YOU",a[0]+9,a[1]-8,color,11);}
     c.restore();
     pts.forEach((p,i)=>text(`${i+1} ${nameOf(route[i]).slice(0,22)} · ${route[i].elevation??"?"} ft`,16,68+i*15,i===active?"white":"#a9bac6",11));
-    text(`Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-84,"#9cabb6",11);
+    text(`Range ${close?"5.5 NM nominal":((w-28)/scale/NM_METRES/2).toFixed(1)+" NM half-width"} · Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-84,"#9cabb6",11);
     text(!fix?"GPS unavailable — route only":!fresh?"STALE GPS — last known position":`GPS horizontal ±${Number.isFinite(fix.accuracy)?Math.round(fix.accuracy)+" m":"?"} · vertical ${Number.isFinite(fix.altitudeAccuracy)?"±"+Math.round(fix.altitudeAccuracy*FT_PER_METRE)+" ft":"unknown"}`,16,h-66,!fresh?"#f3c66b":"#9cabb6",11);
     text("Unknown heights shown on base plane · no terrain",16,h-48,"#9cabb6",11);
     text("BETA · NOT FOR FLIGHT NAVIGATION",16,h-30,"#f3c66b",11);
@@ -334,6 +344,50 @@
   viewButton.addEventListener("keydown",e=>{if([" ","Enter"].includes(e.key)){e.preventDefault();if(viewPanel.hidden){heldKey=e.key;showView();}}});
   window.addEventListener("keyup",e=>{if(e.key===heldKey)hideView();});
   window.addEventListener("blur",hideView);window.addEventListener("pagehide",hideView);document.addEventListener("visibilitychange",()=>{if(document.hidden)hideView();});
+
+  // Separate experimental dial; no radio navigation signals are received.
+  const dialPage=$("dialPage"), dialCanvas=$("dialCanvas");
+  let dialTimer=null;
+  function drawDial(){
+    const t=state.target, f=state.fix, prev=route[active-1], final=active===route.length-1;
+    const color=final?"#ff5555":"#d6b43e", rad=Math.PI/180;
+    const good=!!(f&&Date.now()-f.timestamp<15000&&Number.isFinite(f.accuracy)&&f.accuracy<=30);
+    const verticalGood=good&&Number.isFinite(f.altitude)&&Number.isFinite(f.altitudeAccuracy)&&Math.hypot(f.accuracy,f.altitudeAccuracy)<=30;
+    const q=good&&t?distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon):null;
+    const leg=t&&prev?distanceAndBearing(prev.lat,prev.lon,t.lat,t.lon):null;
+    let lateral=null, vertical=null, course=null, reference=null, angle=null;
+    if(leg&&leg.metres>1)course=leg.bearing;
+    if(q&&course!==null){const pos=distanceAndBearing(prev.lat,prev.lon,f.latitude,f.longitude);const along=pos.metres*Math.cos((pos.bearing-course)*rad);const cross=pos.metres*Math.sin((pos.bearing-course)*rad);
+      if(along>=-f.accuracy&&along<=leg.metres+f.accuracy) lateral=-Math.atan2(cross,Math.max(1,leg.metres-along))/rad/2.5;
+      if(!final&&Number.isFinite(prev.elevation)&&Number.isFinite(t.elevation)&&along>=-f.accuracy&&along<=leg.metres+f.accuracy){reference=prev.elevation+(t.elevation-prev.elevation)*Math.max(0,Math.min(1,along/leg.metres));angle=Math.atan2((prev.elevation-t.elevation)/FT_PER_METRE,leg.metres)/rad;}
+    }
+    if(q&&Number.isFinite(t.elevation)){
+      if(final&&q.metres>f.accuracy){angle=clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5;verticalGood&&(vertical=(Math.atan2((f.altitude-t.elevation/FT_PER_METRE),q.metres)/rad-angle)/0.7);}
+      else if(!final&&!prev){reference=t.elevation;angle=0;}
+      if(!final&&verticalGood&&reference!==null)vertical=(f.altitude*FT_PER_METRE-reference)/100;
+    }
+    $("dialTarget").textContent=t?nameOf(t):"—";$("dialDistance").textContent=q?fmt(q.metres/NM_METRES)+" NM":"—";
+    $("dialHeight").textContent=verticalGood&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
+    $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE")+(angle===null?"":" · "+angle.toFixed(1)+"°"):"—";
+    $("dialBack").disabled=$("back").disabled;$("dialFwd").disabled=$("next").disabled;
+    $("dialFlags").textContent=[!good?"GPS unavailable / low confidence":null,lateral===null?"LOC FLAG":null,vertical===null?"GS FLAG":null].filter(Boolean).join(" · ")||"Experimental deviation · not radio ILS";
+    const w=dialCanvas.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1);dialCanvas.width=dialCanvas.height=Math.round(w*dpr);const c=dialCanvas.getContext("2d");c.scale(w*dpr/400,w*dpr/400);
+    const line=(x,y,a,b,col,width=2)=>{c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=col;c.lineWidth=width;c.stroke();};
+    const circle=(x,y,r,col,fill=true)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(fill){c.fillStyle=col;c.fill();}else{c.strokeStyle=col;c.lineWidth=2;c.stroke();}};
+    const text=(s,x,y,col,size=14)=>{c.fillStyle=col;c.font=`${size}px system-ui`;c.textAlign="center";c.textBaseline="middle";c.fillText(s,x,y);};
+    circle(200,200,194,"#30363c");circle(200,200,148,"#05090d");
+    for(let b=0;b<360;b+=5){const a=(b-(course??0))*rad;const x=Math.sin(a),y=-Math.cos(a);line(200+x*151,200+y*151,200+x*(b%30===0?164:157),200+y*(b%30===0?164:157),"#89939c",1);if(b%30===0)text(b===0?"N":String(b/10).padStart(2,"0"),200+x*177,200+y*177,b===0?"white":"#89939c",14);}
+    if(course!==null){text("▲",200,66,color,20);text(String(Math.round(course)%360).padStart(3,"0")+"°T",200,91,"#ddd",13);}else text("NO LEG COURSE",200,91,"#aaa",12);
+    for(let j=-2;j<=2;j++){if(j){circle(200+j*37,200,3.5,color);circle(200,200+j*37,3.5,color);}}circle(200,200,9,color,false);
+    const clamp=v=>Math.max(-1,Math.min(1,v));
+    if(lateral!==null){const x=200+clamp(lateral)*74;line(x,112,x,288,color,4);}
+    if(vertical!==null){const y=200+clamp(vertical)*74;line(112,y,288,y,color,4);}
+    if(lateral===null)text("LOC",200,310,"#ffcf78",14);if(vertical===null)text("GS",306,200,"#ffcf78",14);
+    text("GPS SIM",200,330,"#89939c",12);
+  }
+  $("openDial").onclick=()=>{hideView();dialPage.hidden=false;document.body.classList.add("dial-open");drawDial();clearInterval(dialTimer);dialTimer=setInterval(drawDial,250);$("closeDial").focus();};
+  $("closeDial").onclick=()=>{clearInterval(dialTimer);dialPage.hidden=true;document.body.classList.remove("dial-open");$("openDial").focus();};
+  $("dialBack").onclick=()=>{$("back").click();drawDial();};$("dialFwd").onclick=()=>{$("next").click();drawDial();};
 
   $("installHint").textContent = location.protocol === "file:" ? "For GPS and offline installation, publish on HTTPS (e.g. GitHub Pages)." : "Tip: use your browser menu → Add to Home Screen / Install.";
 })();

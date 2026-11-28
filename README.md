@@ -1,4 +1,4 @@
-# True Vector v4.0b — BETA / UNTESTED
+# True Vector v4.0c — BETA / UNTESTED
 Replace the existing GitHub Pages files with the contents of this folder. Open over HTTPS and reload after the service worker updates. Start GPS. This is experimental, not for flight navigation or approach guidance.
 
 Target form: enter coordinates (decimal or D:M:S with hemisphere), altitude in feet, then Set target. Add next target appends up to three. HERE fills the form from a fresh fix; confirm with Set or Add. Remember route stores a named route locally on this browser/device; Recall restores it. Browser storage can be cleared. Next manually overrides experimental automatic sequencing, which requires a close pass and movement away; it may miss a waypoint or advance incorrectly.
@@ -44,3 +44,9 @@ The overview clips route lines at 15 NM, uses numbered markers with a top legend
 
 ## v4.0b
 Fixed approximately 8 NM horizontal viewport; 2 NM rings through 10 NM clipped to the portrait map. Breadcrumbs are session-only, reset on route activation or clear, sampled at least 20 m apart with horizontal accuracy <=30 m, capped at 5000. North pointer uses GPS track, not compass heading. Intermediate lights are muted yellow, including the first leg with a level (0 degree) reference at target altitude. Final lights retain angular calibration. Angle labels show descent-positive profile angle. All indications remain experimental, not flight guidance.
+
+## v4.0c
+Coordinate entry supports hemisphere prefixes/suffixes, decimal degrees, decimal minutes, separated or compact DMS, and combined latitude/longitude pairs pasted into Latitude (split on leaving the field). Values retain five-decimal truncation. The overview uses a nominal 5.5 NM radius when a fresh phone position is within 5.5 NM of destination and the final leg is no longer than 5.5 NM; otherwise it fits all route waypoints and their projected heights, independently of phone position. Portrait layout may require extra margin. Off-screen phone marker and breadcrumbs retained. No live-device validation.
+
+## v4.0d
+Persistent GPS-derived ILS / GS simulation with To Main and Back/Fwd. Red final and yellow intermediate needles/scales; grey compass with white N. Lateral full scale is provisionally 2.5 degrees, final vertical 0.7 degrees, intermediate vertical 100 ft. Lateral indication unavailable without a defined previous waypoint; vertical can still display. Flags suppress unavailable or stale indications. Not radio ILS or operational guidance.
