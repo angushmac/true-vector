@@ -50,3 +50,6 @@ Coordinate entry supports hemisphere prefixes/suffixes, decimal degrees, decimal
 
 ## v4.0d
 Persistent GPS-derived ILS / GS simulation with To Main and Back/Fwd. Red final and yellow intermediate needles/scales; grey compass with white N. Lateral full scale is provisionally 2.5 degrees, final vertical 0.7 degrees, intermediate vertical 100 ft. Lateral indication unavailable without a defined previous waypoint; vertical can still display. Flags suppress unavailable or stale indications. Not radio ILS or operational guidance.
+
+## v4.0e
+Close-in 4 NM radius map, remaining legs and phone determine close mode; otherwise named routes fit route points only, direct targets fit phone. Hold VIEW for three seconds to latch; To Main closes. Dial uses activation GPS origin for first leg, labels deviation dots, shows GS and experimental average vertical rate to target in hundreds of ft/min using measured closing speed. Positive is climb. Rate unavailable without reliable altitude and closing movement. Not flight guidance.
