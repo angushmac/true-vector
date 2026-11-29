@@ -64,22 +64,28 @@
     }
   }
 
-  function finalProfile(f,t,prev){
-    let angle=clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5;
+  // Shared geometric profile for both displays. No extrapolation beyond the leg.
+  function profile(f,t,prev,final){
+    if(!f||!t||!Number.isFinite(f.altitude)||!Number.isFinite(t.elevation)||Date.now()-f.timestamp>=15000)return null;
+    const rad=Math.PI/180;
+    let angle=final?(clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5):0;
     let remaining=distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon).metres;
     if(prev){
       if(!Number.isFinite(prev.elevation))return null;
       const leg=distanceAndBearing(prev.lat,prev.lon,t.lat,t.lon);
       if(leg.metres<=1)return null;
-      angle=clampAngle(Math.atan2((prev.elevation-t.elevation)/FT_PER_METRE,leg.metres)*180/Math.PI);
       const pos=distanceAndBearing(prev.lat,prev.lon,f.latitude,f.longitude);
-      const along=pos.metres*Math.cos((pos.bearing-leg.bearing)*Math.PI/180);
-      if(along < -f.accuracy || along > leg.metres+f.accuracy)return null;
+      const along=pos.metres*Math.cos((pos.bearing-leg.bearing)*rad);
       remaining=leg.metres-Math.max(0,Math.min(leg.metres,along));
+      angle=Math.atan2((prev.elevation-t.elevation)/FT_PER_METRE,leg.metres)/rad;
+      if(final)angle=clampAngle(angle);
     }
-    if(remaining<=Math.max(1,f.accuracy))return null;
-    const deviation=Math.atan2(f.altitude-t.elevation/FT_PER_METRE,remaining)*180/Math.PI-angle;
-    return {angle,deviation,reference:t.elevation+remaining*FT_PER_METRE*Math.tan(angle*Math.PI/180)};
+    if(final&&remaining<=1)return null;
+    const reference=t.elevation+remaining*FT_PER_METRE*Math.tan(angle*rad);
+    const delta=f.altitude*FT_PER_METRE-reference;
+    const deviation=final?Math.atan2(f.altitude-t.elevation/FT_PER_METRE,remaining)/rad-angle:delta;
+    const low=!Number.isFinite(f.accuracy)||!Number.isFinite(f.altitudeAccuracy)||Math.hypot(f.accuracy,f.altitudeAccuracy)>30;
+    return {angle,reference,delta,deviation,low};
   }
   function confirmAngle(raw){const n=Number(raw), v=clampAngle(n);if(v===null)throw Error("Enter a numeric glide angle");return n===v||confirm(`Angle ${n} degrees is outside 2.6 to 6.0. Use ${v} degrees instead?`)?v:null;}
   function render() {
@@ -123,31 +129,18 @@
       setConfidence(fresh?confidence:"poor",fresh?note:"Stale GPS fix");
       $("heightDiff").classList.toggle("flash",fresh&&Math.abs(heightFeet)<Number($("flash").value));
       const prev=route[active-1], intermediate=active<route.length-1;
-      let reference=null, profileAngle=null;
-      const fp=intermediate?null:finalProfile(state.fix,state.target,prev);
-      const desiredAngle=fp?.angle;
-      if(!intermediate){reference=fp?.reference??null;}
-      else if(!prev){reference=state.target.elevation;profileAngle=0;}
-      else if(prev&&Number.isFinite(prev.elevation)){
-        const leg=distanceAndBearing(prev.lat,prev.lon,state.target.lat,state.target.lon);
-        if(leg.metres>0)profileAngle=Math.atan2((prev.elevation-state.target.elevation)/FT_PER_METRE,leg.metres)*180/Math.PI;
-        const pos=distanceAndBearing(prev.lat,prev.lon,latitude,longitude);
-        const along=pos.metres*Math.cos((pos.bearing-leg.bearing)*Math.PI/180);
-        if(leg.metres>0&&along>=-accuracy&&along<=leg.metres+accuracy)reference=prev.elevation+(state.target.elevation-prev.elevation)*Math.max(0,Math.min(1,along/leg.metres));
-      }
-      const delta=altitude*FT_PER_METRE-reference;
+      const fp=profile(state.fix,state.target,prev,!intermediate);
+      const delta=fp?.delta;
       const whites=intermediate?(delta>100?4:delta>50?3:delta>=0?2:delta>=-50?1:0):destinationWhites(fp?.deviation??0);
       $("papi").classList.toggle("destination",!intermediate);
       $("papi").classList.toggle("intermediate",intermediate);
       $("papi").setAttribute("aria-label",intermediate?"Experimental intermediate altitude deviation lights":"Experimental destination angle lights");
       $("papi").replaceChildren(...Array.from({length:4},(_,i)=>{const e=document.createElement("span");e.textContent="●";e.style.color=i<whites?"white":intermediate?"#b69a38":"#ff5555";return e;}));
-      const showLights=fresh&&confidence!=="poor"&&reference!==null;
-      if(showLights){const label=document.createElement("span");label.className="angle-label";label.textContent=`${(intermediate?profileAngle:desiredAngle).toFixed(1)}°`;$("papi").append(label);}
+      const showLights=!!fp;
+      if(showLights){const label=document.createElement("span");label.className="angle-label";label.textContent=`${fp.angle.toFixed(1)}°`;$("papi").append(label);}
       $("papi").style.visibility=showLights?"visible":"hidden";
-      if(intermediate){
-        const reason=!fresh?"stale GPS":prev&&!Number.isFinite(prev.elevation)?"previous altitude missing":!Number.isFinite(altitudeAccuracy)?"vertical accuracy unavailable":confidence==="poor"?"GPS accuracy insufficient":reference===null?"outside leg or zero-length leg":null;
-        $("slopeNote").textContent=reason?`Profile lights hidden: ${reason}`:note+" | Experimental profile";
-      }
+      $("papi").style.opacity=fp?.low?"0.65":"1";
+      $("slopeNote").textContent=fp?(fp.low?"Low confidence | Experimental profile":note+" | Experimental profile"):"Profile unavailable: stale fix, missing altitude or undefined leg";
     } else {
       $("slope").textContent="—";
       $("heightDiff").textContent="—";
@@ -247,7 +240,7 @@
   $("rnpSave").onclick=()=>attempt(()=>{if(!pendingImport)return;const {title,targets}=pendingImport;if(!confirm("Save experimental route after checking source data?"))return;if(saved[title]&&!confirm("Replace "+title+"?"))return;const glide=readRouteAngle("rnpGlide");targets.forEach(addLibrary);saved[title]=targets;savedAngles[title]=glide;persistAngles();localStorage.setItem("tvSaved",JSON.stringify(saved));$("routeSearch").value="";listSaved();$("savedRoutes").value=title;previewRoute();invalidateImport();});
   let wake=null;async function keepAwake(){if(state.watchId===null||document.hidden)return;try{if(!wake||wake.released)wake=await navigator.wakeLock.request("screen");$("wakeStatus").textContent="Screen wake lock active"}catch(e){$("wakeStatus").textContent="Wake lock unavailable; check Auto-Lock settings"}}
   document.addEventListener("visibilitychange",keepAwake);
-  function sequence(old){if(!old||active+1>=route.length||!state.target||!Number.isFinite(state.track))return;const t=state.target, a=distanceAndBearing(old.latitude,old.longitude,t.lat,t.lon),b=distanceAndBearing(state.fix.latitude,state.fix.longitude,t.lat,t.lon);const err=Math.max(old.accuracy,state.fix.accuracy);if(err>30||a.metres>Math.max(100,err*3)||b.metres<=a.metres)return;const diff=Math.abs(((b.bearing-state.track+540)%360)-180);if(diff>120){active++;select()}}
+  function sequence(old){if(!old||active+1>=route.length||!state.target||!Number.isFinite(state.track))return;const t=state.target, a=distanceAndBearing(old.latitude,old.longitude,t.lat,t.lon),b=distanceAndBearing(state.fix.latitude,state.fix.longitude,t.lat,t.lon);const err=Math.max(old.accuracy,state.fix.accuracy);if(err>30||a.metres>Math.max(180,err*3)||b.metres<=a.metres)return;const diff=Math.abs(((b.bearing-state.track+540)%360)-180);if(diff>100){active++;select()}}
   function onPosition(position) {
     const c=position.coords; const old=state.fix;
     state.fix={latitude:c.latitude,longitude:c.longitude,altitude:c.altitude,altitudeAccuracy:c.altitudeAccuracy,accuracy:c.accuracy,timestamp:position.timestamp || Date.now()};
@@ -375,24 +368,22 @@
   function drawDial(){
     const t=state.target, f=state.fix, prev=route[active-1], final=active===route.length-1;
     const color=final?"#ff5555":"#d6b43e", rad=Math.PI/180;
-    const good=!!(f&&Date.now()-f.timestamp<15000&&Number.isFinite(f.accuracy)&&f.accuracy<=30);
-    const verticalGood=good&&Number.isFinite(f.altitude)&&Number.isFinite(f.altitudeAccuracy)&&Math.hypot(f.accuracy,f.altitudeAccuracy)<=30;
-    const q=good&&t?distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon):null;
+    const fresh=!!(f&&Date.now()-f.timestamp<15000);
+    const good=fresh&&Number.isFinite(f.accuracy)&&f.accuracy<=30;
+    const q=fresh&&t?distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon):null;
     const origin=prev||activationFix;
     const leg=t&&origin?distanceAndBearing(origin.lat,origin.lon,t.lat,t.lon):null;
-    let lateral=null, vertical=null, course=null, reference=null, angle=null;
+    let lateral=null, vertical=null, course=null;
     if(leg&&leg.metres>1)course=leg.bearing;
     if(q&&course!==null){const pos=distanceAndBearing(origin.lat,origin.lon,f.latitude,f.longitude);const along=pos.metres*Math.cos((pos.bearing-course)*rad);const cross=pos.metres*Math.sin((pos.bearing-course)*rad);
-      if(along>=-f.accuracy&&along<=leg.metres+f.accuracy) lateral=-Math.atan2(cross,Math.max(1,leg.metres-along))/rad/2.5;
-      if(!final&&prev&&Number.isFinite(prev.elevation)&&Number.isFinite(t.elevation)&&along>=-f.accuracy&&along<=leg.metres+f.accuracy){reference=prev.elevation+(t.elevation-prev.elevation)*Math.max(0,Math.min(1,along/leg.metres));angle=Math.atan2((prev.elevation-t.elevation)/FT_PER_METRE,leg.metres)/rad;}
+      lateral=-Math.atan2(cross,Math.max(1,leg.metres-along))/rad/2.5;
     }
-    if(q&&Number.isFinite(t.elevation)){
-      if(final){const fp=finalProfile(f,t,prev);angle=fp?.angle??null;if(verticalGood&&fp)vertical=fp.deviation/0.7;}
-      else if(!final&&!prev){reference=t.elevation;angle=0;}
-      if(!final&&verticalGood&&reference!==null)vertical=(f.altitude*FT_PER_METRE-reference)/100;
-    }
+    const fp=profile(f,t,prev,final);
+    if(fp)vertical=fp.deviation/(final?0.7:100);
+    const verticalGood=!!fp&&!fp.low;
+    $("dialCourse").textContent=course===null?"Course unavailable":String(Math.round(course)%360).padStart(3,"0")+"°T";
     $("dialTarget").textContent=t?nameOf(t):"—";$("dialDistance").textContent=q?fmt(q.metres/NM_METRES)+" NM":"—";
-    $("dialHeight").textContent=verticalGood&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
+    $("dialHeight").textContent=fresh&&Number.isFinite(f.altitude)&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
     $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE"):"—";
     $("dialLeg").style.color=t?color:"white";
     
@@ -401,32 +392,33 @@
     const fpm=verticalGood&&q&&q.metres>Math.max(100,f.accuracy)&&closing>0&&Number.isFinite(t.elevation)?(t.elevation-f.altitude*FT_PER_METRE)*closing*60/q.metres:null;
     $("dialVS").textContent=Number.isFinite(fpm)?((Math.round(fpm/10)*10>0?"+":"")+String(Math.round(fpm/10)*10)+" fpm"):"—";
     $("dialBack").disabled=$("back").disabled;$("dialFwd").disabled=$("next").disabled;
-    $("dialFlags").textContent=[!good?"GPS unavailable / low confidence":null,lateral===null?"LOC FLAG":null,vertical===null?"GS FLAG":null].filter(Boolean).join(" · ")||"Experimental deviation · not radio ILS";
+    $("dialFlags").textContent=[!good?"GPS unavailable / low confidence":null,lateral===null?"LOC: course or fresh fix unavailable":Math.abs(lateral)>1?"LOC off scale":null,vertical===null?"GS: profile or fresh altitude unavailable":fp.low?"GS low confidence":Math.abs(vertical)>1?"GS off scale":null].filter(Boolean).join(" · ")||"Experimental deviation · not radio ILS";
     const w=dialCanvas.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1);dialCanvas.width=dialCanvas.height=Math.round(w*dpr);const c=dialCanvas.getContext("2d");c.scale(w*dpr/400,w*dpr/400);
     const line=(x,y,a,b,col,width=2)=>{c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=col;c.lineWidth=width;c.stroke();};
     const circle=(x,y,r,col,fill=true)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(fill){c.fillStyle=col;c.fill();}else{c.strokeStyle=col;c.lineWidth=2;c.stroke();}};
     const text=(s,x,y,col,size=14,bold=false)=>{c.fillStyle=col;c.font=`${bold?"bold ":""}${size}px system-ui`;c.textAlign="center";c.textBaseline="middle";c.fillText(s,x,y);};
     circle(200,200,194,"#30363c");circle(200,200,148,"#05090d");
     for(let b=0;b<360;b+=5){const a=(b-(course??0))*rad;const x=Math.sin(a),y=-Math.cos(a);line(200+x*151,200+y*151,200+x*(b%30===0?164:157),200+y*(b%30===0?164:157),"#89939c",1);if(b%30===0)text(b===0?"N":String(b/10).padStart(2,"0"),200+x*177,200+y*177,b===0?"white":"#89939c",b===0?18:14,b===0);}
-    if(course!==null){text("▲",200,66,color,20);text(String(Math.round(course)%360).padStart(3,"0")+"°T",200,91,"#ddd",13);}else text("NO LEG COURSE",200,91,"#aaa",12);
+    if(course!==null)text("▲",200,66,color,20);
     for(let j=-2;j<=2;j++){if(j){circle(200+j*37,200,3.5,color);circle(200,200+j*37,3.5,color);}}circle(200,200,9,color,false);text("2.50°",126,215,color,10);text(final?"0.70°":"100′",220,126,color,10);
     // Two marked divisions, plus one unmarked division of needle travel.
     const clamp=v=>Math.max(-1.5,Math.min(1.5,v));
-    if(lateral!==null){const x=200+clamp(lateral)*74;line(x,112,x,288,color,4);}
-    if(vertical!==null){const y=200+clamp(vertical)*74;line(112,y,288,y,color,4);}
+    if(lateral!==null){const x=200+clamp(lateral)*74;c.setLineDash(!good||Math.abs(lateral)>1?[5,5]:[]);line(x,112,x,288,color,4);c.setLineDash([]);}
+    if(vertical!==null){const y=200+clamp(vertical)*74;c.setLineDash(fp.low||Math.abs(vertical)>1?[5,5]:[]);line(112,y,288,y,color,4);c.setLineDash([]);}
     if(lateral===null)text("LOC",200,310,"#ffcf78",14);if(vertical===null)text("GS",306,200,"#ffcf78",14);
     text("GPS SIM",200,330,"#89939c",12);
-    if(good&&t){
+    if(fresh&&t){
       for(const [id,x,y,size] of [["pointer",335,52,37],["secondaryArrow",375,75,24]]){
         const el=$(id);if(el.style.visibility!=="visible")continue;
         const a=Number(el.style.transform.match(/rotate\(([-.0-9]+)deg\)/)?.[1]);if(!Number.isFinite(a))continue;
         c.save();c.translate(x,y);c.rotate(a*rad);text("↑",0,0,"#54baff",size);c.restore();
       }
-      const lights=$("papi");if(verticalGood&&lights.style.visibility==="visible"){
+      const lights=$("papi");if(fp&&lights.style.visibility==="visible"){
+        c.save();c.globalAlpha=fp.low?0.65:1;
         const dots=[...lights.querySelectorAll("span:not(.angle-label)")];
         text(lights.querySelector(".angle-label")?.textContent??"",350,325,"white",15);
         dots.forEach((dot,i)=>circle(326+i*16,342,5,dot.style.color));
-        if(final)line(319,352,381,352,"#89939c",2);else{text("(",314,342,"#89939c",15);text(")",386,342,"#89939c",15);}
+        if(final)line(319,352,381,352,"#89939c",2);else{text("(",314,342,"#89939c",15);text(")",386,342,"#89939c",15);}c.restore();
       }
     }
   }

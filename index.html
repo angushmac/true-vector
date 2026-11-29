@@ -29,7 +29,7 @@
     <section id="dialPage" hidden aria-label="Experimental GPS dial">
       <div class="dial-head"><strong>GPS · ILS / GS SIMULATION</strong><div class="dial-nav"><button id="closeDial">To Main</button><button id="dialMap">MAP</button></div></div>
       <div class="dial-info"><div>ACTIVE TARGET<strong id="dialTarget">—</strong></div><div>DISTANCE<strong id="dialDistance">—</strong></div><div>HEIGHT DIFFERENCE<strong id="dialHeight">—</strong></div></div>
-      <canvas id="dialCanvas" role="img" aria-label="Simulated route deviation dial"></canvas>
+      <div id="dialCourse" aria-label="Selected true track">—</div><canvas id="dialCanvas" role="img" aria-label="Simulated route deviation dial"></canvas>
       <div class="dial-info"><div>Suggested vertical speed<strong id="dialVS">—</strong></div><div>GS<strong id="dialSpeed">—</strong></div></div><div id="dialFlags" role="status"></div><div class="dial-leg"><span id="dialLeg">—</span></div><div class="dial-actions"><button id="dialBack">Back</button><button id="dialFwd">Fwd</button></div>
       <p class="help">GPS simulation only · not actual ILS signals. BETA — UNTESTED. Not for flight navigation or approach guidance. GPS altitude datum may differ from target elevation.</p>
     </section>

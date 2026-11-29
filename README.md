@@ -64,3 +64,6 @@ Final legs with a preceding waypoint use the altitude-derived angle clamped to 2
 
 ## v4.0f
 Both dial needles can travel one additional unmarked division beyond the outer dots (150% of the marked scale). Markings and sensitivity are unchanged: lateral limit 3.75 degrees, final vertical limit 1.05 degrees, intermediate vertical limit 150 ft, in either direction. Experimental GPS simulation only.
+
+## v4.0g profile revision
+Shared geometric profile, reduced-confidence lights, dotted deviation bars, course above dial, and experimental earlier pass detection (180 m gate, 100 degree bearing test). Stale or missing data still suppresses indications. Not validated for flight use.
