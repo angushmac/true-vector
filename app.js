@@ -309,6 +309,7 @@
   let viewFrame=0, heldPointer=null, heldKey=null, latchTimer=null, latched=false;
   function drawOverview(){
     if(viewPanel.hidden)return;
+    $("mapBack").disabled=$("back").disabled;$("mapFwd").disabled=$("next").disabled;
     const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(3,window.devicePixelRatio||1);
     if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
     const c=canvas.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
@@ -325,7 +326,7 @@
     const pts=route.map(t=>point(t.lat,t.lon,t.elevation));
     const phone=fix&&Number.isFinite(fix.latitude)&&Number.isFinite(fix.longitude)?point(fix.latitude,fix.longitude,Number.isFinite(fix.altitude)?fix.altitude*FT_PER_METRE:null):null;
     const cx=w/2,cy=h*.59;
-    const left=14,right=w-14,top=Math.min(h*.42,90+route.length*15),bottom=h-100;
+    const left=14,right=w-14,top=Math.min(h*.42,90+route.length*15),bottom=h-146;
     const close=!!(fresh&&phone&&Math.hypot(phone.e,phone.n)<=4*NM_METRES&&pts.slice(active).every(p=>Math.hypot(p.e,p.n)<=4*NM_METRES));
     let scale=(w-28)/(8*NM_METRES);
     const fit=close?[...pts.slice(active),phone]:routeName?pts:phone?[...pts,phone]:pts;
@@ -350,14 +351,14 @@
     if(phone){const color=fresh?"#ffdb55":"#f07878",a=marker(phone,color,true);if(!inside(phone)){const label=`YOU ${(Math.hypot(phone.e,phone.n)/NM_METRES).toFixed(1)} NM${fresh?"":" STALE"}`;text(label,Math.max(75,Math.min(w-75,a[0])),Math.max(top+25,Math.min(bottom-12,a[1]+(a[1]<cy?18:-12))),color,12,"center");}else text("YOU",a[0]+9,a[1]-8,color,11);}
     c.restore();
     pts.forEach((p,i)=>text(`${i+1} ${nameOf(route[i]).slice(0,22)} · ${route[i].elevation??"?"} ft`,16,68+i*15,i===active?"white":"#a9bac6",11));
-    text(`Range ${close?"4 NM close-in nominal":((w-28)/scale/NM_METRES/2).toFixed(1)+" NM half-width"} · Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-84,"#9cabb6",11);
-    text(!fix?"GPS unavailable — route only":!fresh?"STALE GPS — last known position":`GPS horizontal ±${Number.isFinite(fix.accuracy)?Math.round(fix.accuracy)+" m":"?"} · vertical ${Number.isFinite(fix.altitudeAccuracy)?"±"+Math.round(fix.altitudeAccuracy*FT_PER_METRE)+" ft":"unknown"}`,16,h-66,!fresh?"#f3c66b":"#9cabb6",11);
-    text("Unknown heights shown on base plane · no terrain",16,h-48,"#9cabb6",11);
-    text("BETA · NOT FOR FLIGHT NAVIGATION",16,h-30,"#f3c66b",11);
+    text(`Range ${close?"4 NM close-in nominal":((w-28)/scale/NM_METRES/2).toFixed(1)+" NM half-width"} · Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-130,"#9cabb6",11);
+    text(!fix?"GPS unavailable — route only":!fresh?"STALE GPS — last known position":`GPS horizontal ±${Number.isFinite(fix.accuracy)?Math.round(fix.accuracy)+" m":"?"} · vertical ${Number.isFinite(fix.altitudeAccuracy)?"±"+Math.round(fix.altitudeAccuracy*FT_PER_METRE)+" ft":"unknown"}`,16,h-112,!fresh?"#f3c66b":"#9cabb6",11);
+    text("Unknown heights shown on base plane · no terrain",16,h-94,"#9cabb6",11);
+    text("BETA · NOT FOR FLIGHT NAVIGATION",16,h-76,"#f3c66b",11);
   }
   function viewLoop(){if(viewPanel.hidden)return;drawOverview();viewFrame=requestAnimationFrame(viewLoop);}
-  function showView(){viewPanel.hidden=false;viewButton.setAttribute("aria-pressed","true");viewLoop();latchTimer=setTimeout(()=>{latched=true;viewPanel.classList.add("latched");$("closeView").hidden=false;},3000);}
-  function hideView(){clearTimeout(latchTimer);latched=false;heldPointer=null;heldKey=null;viewPanel.classList.remove("latched");$("closeView").hidden=true;viewPanel.hidden=true;viewButton.setAttribute("aria-pressed","false");cancelAnimationFrame(viewFrame);}
+  function showView(){viewPanel.hidden=false;viewButton.setAttribute("aria-pressed","true");viewLoop();latchTimer=setTimeout(()=>{latched=true;viewPanel.classList.add("latched");$("mapNav").hidden=false;$("mapLegs").hidden=false;},3000);}
+  function hideView(){clearTimeout(latchTimer);latched=false;heldPointer=null;heldKey=null;viewPanel.classList.remove("latched");$("mapNav").hidden=true;$("mapLegs").hidden=true;viewPanel.hidden=true;viewButton.setAttribute("aria-pressed","false");cancelAnimationFrame(viewFrame);}
   function releaseView(){if(!latched)hideView();else{heldPointer=null;heldKey=null;}}
   $("closeView").onclick=hideView;
   viewButton.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button!==0||!viewPanel.hidden)return;e.preventDefault();heldPointer=e.pointerId;viewButton.setPointerCapture(e.pointerId);showView();});
@@ -394,7 +395,7 @@
     $("dialHeight").textContent=verticalGood&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
     $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE"):"—";
     $("dialLeg").style.color=t?color:"white";
-    $("dialAngle").textContent=angle===null?"":" · "+angle.toFixed(1)+"°";
+    
     $("dialSpeed").textContent=good&&Number.isFinite(state.speed)?Math.round(state.speed*1.943844)+" kt":"—";
     const rates=[...state.closingRates].sort((a,b)=>a-b), closing=rates.length>=3?rates[Math.floor(rates.length/2)]:null;
     const fpm=verticalGood&&q&&q.metres>Math.max(100,f.accuracy)&&closing>0&&Number.isFinite(t.elevation)?(t.elevation-f.altitude*FT_PER_METRE)*closing*60/q.metres:null;
@@ -404,9 +405,9 @@
     const w=dialCanvas.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1);dialCanvas.width=dialCanvas.height=Math.round(w*dpr);const c=dialCanvas.getContext("2d");c.scale(w*dpr/400,w*dpr/400);
     const line=(x,y,a,b,col,width=2)=>{c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=col;c.lineWidth=width;c.stroke();};
     const circle=(x,y,r,col,fill=true)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(fill){c.fillStyle=col;c.fill();}else{c.strokeStyle=col;c.lineWidth=2;c.stroke();}};
-    const text=(s,x,y,col,size=14)=>{c.fillStyle=col;c.font=`${size}px system-ui`;c.textAlign="center";c.textBaseline="middle";c.fillText(s,x,y);};
+    const text=(s,x,y,col,size=14,bold=false)=>{c.fillStyle=col;c.font=`${bold?"bold ":""}${size}px system-ui`;c.textAlign="center";c.textBaseline="middle";c.fillText(s,x,y);};
     circle(200,200,194,"#30363c");circle(200,200,148,"#05090d");
-    for(let b=0;b<360;b+=5){const a=(b-(course??0))*rad;const x=Math.sin(a),y=-Math.cos(a);line(200+x*151,200+y*151,200+x*(b%30===0?164:157),200+y*(b%30===0?164:157),"#89939c",1);if(b%30===0)text(b===0?"N":String(b/10).padStart(2,"0"),200+x*177,200+y*177,b===0?"white":"#89939c",14);}
+    for(let b=0;b<360;b+=5){const a=(b-(course??0))*rad;const x=Math.sin(a),y=-Math.cos(a);line(200+x*151,200+y*151,200+x*(b%30===0?164:157),200+y*(b%30===0?164:157),"#89939c",1);if(b%30===0)text(b===0?"N":String(b/10).padStart(2,"0"),200+x*177,200+y*177,b===0?"white":"#89939c",b===0?18:14,b===0);}
     if(course!==null){text("▲",200,66,color,20);text(String(Math.round(course)%360).padStart(3,"0")+"°T",200,91,"#ddd",13);}else text("NO LEG COURSE",200,91,"#aaa",12);
     for(let j=-2;j<=2;j++){if(j){circle(200+j*37,200,3.5,color);circle(200,200+j*37,3.5,color);}}circle(200,200,9,color,false);text("2.50°",126,215,color,10);text(final?"0.70°":"100′",220,126,color,10);
     // Two marked divisions, plus one unmarked division of needle travel.
@@ -423,9 +424,9 @@
       }
       const lights=$("papi");if(verticalGood&&lights.style.visibility==="visible"){
         const dots=[...lights.querySelectorAll("span:not(.angle-label)")];
-        text(lights.querySelector(".angle-label")?.textContent??"",330,325,"white",12);
-        dots.forEach((dot,i)=>circle(306+i*16,342,5,dot.style.color));
-        if(final)line(299,352,361,352,"#89939c",2);else{text("(",294,342,"#89939c",15);text(")",366,342,"#89939c",15);}
+        text(lights.querySelector(".angle-label")?.textContent??"",350,325,"white",15);
+        dots.forEach((dot,i)=>circle(326+i*16,342,5,dot.style.color));
+        if(final)line(319,352,381,352,"#89939c",2);else{text("(",314,342,"#89939c",15);text(")",386,342,"#89939c",15);}
       }
     }
   }
@@ -433,5 +434,8 @@
   $("closeDial").onclick=()=>{clearInterval(dialTimer);dialPage.hidden=true;document.body.classList.remove("dial-open");$("openDial").focus();};
   $("dialBack").onclick=()=>{$("back").click();drawDial();};$("dialFwd").onclick=()=>{$("next").click();drawDial();};
 
+  $("mapDial").onclick=()=>$("openDial").click();
+  $("dialMap").onclick=()=>{ $("closeDial").click(); showView(); clearTimeout(latchTimer); latched=true; viewPanel.classList.add("latched"); $("mapNav").hidden=false; $("mapLegs").hidden=false; };
+  $("mapBack").onclick=()=>$("back").click(); $("mapFwd").onclick=()=>$("next").click();
   $("installHint").textContent = location.protocol === "file:" ? "For GPS and offline installation, publish on HTTPS (e.g. GitHub Pages)." : "Tip: use your browser menu → Add to Home Screen / Install.";
 })();

@@ -1,3 +1,7 @@
+# v4.0g layout preview
+
+Cosmetic and screen navigation changes only. Existing v4.0f deviation, confidence and sequencing logic intentionally unchanged pending review. Not for flight navigation.
+
 # True Vector v4.0c — BETA / UNTESTED
 Replace the existing GitHub Pages files with the contents of this folder. Open over HTTPS and reload after the service worker updates. Start GPS. This is experimental, not for flight navigation or approach guidance.
 

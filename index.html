@@ -13,24 +13,24 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand">TRUE VECTOR <span class="version">V4.0f · BETA</span></div>
+      <div class="brand">TRUE VECTOR <span class="version">V4.0g · BETA</span></div>
       <div class="status" id="gpsStatus" role="status" aria-live="polite">GPS NOT STARTED</div>
     </header>      <div class="form-actions gps-actions">
         <button type="button" id="startGps" class="primary">Start GPS</button>
         <button type="button" id="stopGps" class="secondary" disabled>Stop GPS</button>
-      <button id="back">Back</button><button id="next">Fwd</button></div>
+      </div>
     <div class="view-row"><section class="target-panel" aria-label="Selected target">
       <div class="eyebrow">ROUTE / ACTIVE TARGET</div>
       <div class="target-name" id="targetSummary">No target selected</div>
       <div id="routeProgress" aria-label="Route sequence"></div><div class="target-meta" id="targetMeta">Enter coordinates below</div>
-    </section><div class="view-buttons"><button id="viewRoute" type="button" aria-pressed="false">VIEW</button><button id="openDial" type="button">ILS / GS</button></div></div>
-    <section id="routeView" hidden aria-label="Experimental route overview"><button id="closeView" hidden>To Main</button><canvas id="routeCanvas" role="img" aria-label="North-up oblique route diagram"></canvas></section>
+    </section><div class="view-buttons"><button id="viewRoute" type="button" aria-pressed="false">MAP</button><button id="openDial" type="button">ILS / GS</button></div></div>
+    <section id="routeView" hidden aria-label="Experimental route overview"><div id="mapNav" hidden><button id="closeView">To Main</button><button id="mapDial">ILS / GS</button></div><div id="mapLegs" hidden><button id="mapBack">Back</button><button id="mapFwd">Fwd</button></div><canvas id="routeCanvas" role="img" aria-label="North-up oblique route diagram"></canvas></section>
 
     <section id="dialPage" hidden aria-label="Experimental GPS dial">
-      <div class="dial-head"><strong>GPS · ILS / GS SIMULATION</strong><button id="closeDial">To Main</button></div>
-      <div class="dial-info"><div>ACTIVE TARGET<strong id="dialTarget">—</strong></div><div>DISTANCE<strong id="dialDistance">—</strong></div><div>HEIGHT DIFFERENCE<strong id="dialHeight">—</strong></div><div>LEG<strong><span id="dialLeg">—</span><span id="dialAngle" style="color:#89939c"></span></strong></div></div>
+      <div class="dial-head"><strong>GPS · ILS / GS SIMULATION</strong><div class="dial-nav"><button id="closeDial">To Main</button><button id="dialMap">MAP</button></div></div>
+      <div class="dial-info"><div>ACTIVE TARGET<strong id="dialTarget">—</strong></div><div>DISTANCE<strong id="dialDistance">—</strong></div><div>HEIGHT DIFFERENCE<strong id="dialHeight">—</strong></div></div>
       <canvas id="dialCanvas" role="img" aria-label="Simulated route deviation dial"></canvas>
-      <div class="dial-info"><div>Suggested vertical speed<strong id="dialVS">—</strong></div><div>GS<strong id="dialSpeed">—</strong></div></div><div id="dialFlags" role="status"></div><div class="dial-actions"><button id="dialBack">Back</button><button id="dialFwd">Fwd</button></div>
+      <div class="dial-info"><div>Suggested vertical speed<strong id="dialVS">—</strong></div><div>GS<strong id="dialSpeed">—</strong></div></div><div id="dialFlags" role="status"></div><div class="dial-leg"><span id="dialLeg">—</span></div><div class="dial-actions"><button id="dialBack">Back</button><button id="dialFwd">Fwd</button></div>
       <p class="help">GPS simulation only · not actual ILS signals. BETA — UNTESTED. Not for flight navigation or approach guidance. GPS altitude datum may differ from target elevation.</p>
     </section>
     <section class="readouts" aria-label="Navigation information">
@@ -64,7 +64,7 @@
       
     </section>
 
-    <details class="controls" open>
+    <div class="main-leg-actions"><button id="back">Back</button><button id="next">Fwd</button></div><details class="controls" open>
       <summary>Target &amp; settings</summary>
       <section class="library-panel"><h3>1. Routes</h3><label for="savedRoutes">Saved routes</label><input type="text" id="routeSearch" placeholder="Search routes" aria-label="Search routes"><select id="savedRoutes"></select><div id="savedPreview" class="help"></div><div class="form-actions"><button id="recall" class="primary">Use route</button><button id="editRoute">Edit route</button><button id="newRoute">Create route</button><button id="clearTarget">Clear active route</button><button id="deleteRoute">Delete saved route</button></div>
       <div id="routeEditor" hidden><label for="routeName">Route name (defaults to destination)</label><input id="routeName" maxlength="80"><label for="routeGlide">Specify final glide angle? (optional, degrees)</label><input id="routeGlide" type="number" min="2.6" max="6" step="any" placeholder="Blank = default PAPI angle"><p class="help">Choose stored targets. Destination first; preceding waypoints are optional. Remove deletes a target from this draft only; the remaining targets keep their travel order. Removing the destination promotes the last remaining waypoint. Save route to commit, then Use route to activate.</p><label for="dest">Destination</label><div class="route-slot"><select id="dest"></select><button type="button" id="remove-dest">Remove</button></div><label for="finalWp">Final waypoint (optional)</label><div class="route-slot"><select id="finalWp"></select><button type="button" id="remove-finalWp">Remove</button></div><label for="initialWp">Earlier waypoint (optional)</label><div class="route-slot"><select id="initialWp"></select><button type="button" id="remove-initialWp">Remove</button></div><label for="wp4">Earlier waypoint (optional)</label><div class="route-slot"><select id="wp4"></select><button type="button" id="remove-wp4">Remove</button></div><label for="wp5">First waypoint (optional)</label><div class="route-slot"><select id="wp5"></select><button type="button" id="remove-wp5">Remove</button></div><div class="form-actions"><button id="saveRoute" class="primary">Save route</button><button id="cancelRoute">Cancel</button></div></div><details><summary>Paste RNP table (experimental)</summary><label for="rnpTitle">Route title</label><input id="rnpTitle" type="text"><label for="rnpGlide">Final glide angle (optional, degrees)</label><input id="rnpGlide" type="number" min="2.6" max="6" step="any" placeholder="Blank = default PAPI angle"><label for="rnpText">Paste table text</label><textarea id="rnpText" rows="8"></textarea><button id="rnpPreview">Preview import</button><pre id="rnpReview"></pre><button id="rnpSave" disabled>Save reviewed route</button></details><div id="routeList" class="help"></div></section>
