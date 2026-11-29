@@ -64,6 +64,24 @@
     }
   }
 
+  function finalProfile(f,t,prev){
+    let angle=clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5;
+    let remaining=distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon).metres;
+    if(prev){
+      if(!Number.isFinite(prev.elevation))return null;
+      const leg=distanceAndBearing(prev.lat,prev.lon,t.lat,t.lon);
+      if(leg.metres<=1)return null;
+      angle=clampAngle(Math.atan2((prev.elevation-t.elevation)/FT_PER_METRE,leg.metres)*180/Math.PI);
+      const pos=distanceAndBearing(prev.lat,prev.lon,f.latitude,f.longitude);
+      const along=pos.metres*Math.cos((pos.bearing-leg.bearing)*Math.PI/180);
+      if(along < -f.accuracy || along > leg.metres+f.accuracy)return null;
+      remaining=leg.metres-Math.max(0,Math.min(leg.metres,along));
+    }
+    if(remaining<=Math.max(1,f.accuracy))return null;
+    const deviation=Math.atan2(f.altitude-t.elevation/FT_PER_METRE,remaining)*180/Math.PI-angle;
+    return {angle,deviation,reference:t.elevation+remaining*FT_PER_METRE*Math.tan(angle*Math.PI/180)};
+  }
+  function confirmAngle(raw){const n=Number(raw), v=clampAngle(n);if(v===null)throw Error("Enter a numeric glide angle");return n===v||confirm(`Angle ${n} degrees is outside 2.6 to 6.0. Use ${v} degrees instead?`)?v:null;}
   function render() {
     if (!state.fix || !state.target) return;
     const {latitude,longitude,altitude,altitudeAccuracy,accuracy}=state.fix;
@@ -106,8 +124,9 @@
       $("heightDiff").classList.toggle("flash",fresh&&Math.abs(heightFeet)<Number($("flash").value));
       const prev=route[active-1], intermediate=active<route.length-1;
       let reference=null, profileAngle=null;
-      const desiredAngle=clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5;
-      if(!intermediate){if(result.metres>0)reference=state.target.elevation+result.metres*FT_PER_METRE*Math.tan(desiredAngle*Math.PI/180);}
+      const fp=intermediate?null:finalProfile(state.fix,state.target,prev);
+      const desiredAngle=fp?.angle;
+      if(!intermediate){reference=fp?.reference??null;}
       else if(!prev){reference=state.target.elevation;profileAngle=0;}
       else if(prev&&Number.isFinite(prev.elevation)){
         const leg=distanceAndBearing(prev.lat,prev.lon,state.target.lat,state.target.lon);
@@ -117,7 +136,7 @@
         if(leg.metres>0&&along>=-accuracy&&along<=leg.metres+accuracy)reference=prev.elevation+(state.target.elevation-prev.elevation)*Math.max(0,Math.min(1,along/leg.metres));
       }
       const delta=altitude*FT_PER_METRE-reference;
-      const whites=intermediate?(delta>100?4:delta>50?3:delta>=0?2:delta>=-50?1:0):destinationWhites(-slope-desiredAngle);
+      const whites=intermediate?(delta>100?4:delta>50?3:delta>=0?2:delta>=-50?1:0):destinationWhites(fp?.deviation??0);
       $("papi").classList.toggle("destination",!intermediate);
       $("papi").classList.toggle("intermediate",intermediate);
       $("papi").setAttribute("aria-label",intermediate?"Experimental intermediate altitude deviation lights":"Experimental destination angle lights");
@@ -156,7 +175,7 @@
   function clampAngle(v){return typeof v==="number"&&Number.isFinite(v)?Math.max(2.6,Math.min(6,v)):null;}
   function validAngle(v){return clampAngle(v)===v&&v!==null;}
   function destinationWhites(deltaDegrees){const minutes=deltaDegrees*60, eps=1e-9;return minutes>30+eps?4:minutes>10+eps?3:minutes>=-10-eps?2:minutes>=-30-eps?1:0;}
-  function readRouteAngle(id){const raw=$(id).value.trim();if(!raw)return null;const v=clampAngle(Number(raw));if(v===null)throw Error("Enter a numeric glide angle");$(id).value=v;return v;}
+  function readRouteAngle(id){const raw=$(id).value.trim();if(!raw)return null;const v=confirmAngle(raw);if(v===null)throw Error("Angle not accepted; edit the value and try again.");$(id).value=v;return v;}
   function persistAngles(){localStorage.setItem("tvRouteAngles",JSON.stringify(savedAngles));}
   let library=[], editing=null;
   const sameTarget=(a,b)=>a.name===b.name&&a.lat===b.lat&&a.lon===b.lon&&(a.elevation??null)===(b.elevation??null);
@@ -281,7 +300,7 @@
 
   try {const r=JSON.parse(localStorage.getItem("tvRoute")||"null");route=r?.route|| (state.target?[state.target]:[]);active=r?.active||0;routeName=r?.routeName||"";routeAngle=clampAngle(r?.routeAngle);savedAngles=Object.assign(Object.create(null),JSON.parse(localStorage.getItem("tvRouteAngles")||"{}"));for(const k of Object.keys(savedAngles))savedAngles[k]=clampAngle(savedAngles[k]);persistAngles();points=JSON.parse(localStorage.getItem("tvPoints")||"[]");saved=Object.assign(Object.create(null),JSON.parse(localStorage.getItem("tvSaved")||"{}"));library=JSON.parse(localStorage.getItem("tvLibrary")||"[]");if(localStorage.getItem("tvLibrary")===null)for(const t of [...route,...Object.values(saved).flat()])addLibrary(t);listLibrary();listSaved();select();clearForm();}catch(e){$("libraryStatus").textContent="Could not restore local data: "+e.message;}
   setInterval(()=>{if(state.fix&&Date.now()-state.fix.timestamp>=15000){$("distance").dataset.confidence="poor";setConfidence("poor","Stale GPS fix");$("nextTrack").style.visibility="hidden";$("northPointer").style.visibility=$("secondaryArrow").style.visibility=$("pointer").style.visibility=$("papi").style.visibility="hidden";$("heightDiff").classList.remove("flash");$("gs").textContent="GS — kt";$("eta").textContent="--:--";}},1000);
-  for(const id of ["angle","flash"]){const v=localStorage.getItem("tv-"+id);if(v!==null)$(id).value=v;if(id==="angle")$(id).value=clampAngle(Number($(id).value))??3.5;$(id).onchange=()=>{if(id==="angle")$(id).value=$(id).value.trim()?clampAngle(Number($(id).value))??3.5:3.5;localStorage.setItem("tv-"+id,$(id).value);if(state.fix)render()}}
+  for(const id of ["angle","flash"]){const v=localStorage.getItem("tv-"+id);if(v!==null)$(id).value=v;if(id==="angle")$(id).value=clampAngle(Number($(id).value))??3.5;$(id).onchange=()=>{if(id==="angle"){const v=$(id).value.trim()?confirmAngle($(id).value):3.5;$(id).value=v??clampAngle(Number(localStorage.getItem("tv-angle")??3.5))??3.5;}localStorage.setItem("tv-"+id,$(id).value);if(state.fix)render()}}
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
   }
@@ -367,7 +386,7 @@
       if(!final&&prev&&Number.isFinite(prev.elevation)&&Number.isFinite(t.elevation)&&along>=-f.accuracy&&along<=leg.metres+f.accuracy){reference=prev.elevation+(t.elevation-prev.elevation)*Math.max(0,Math.min(1,along/leg.metres));angle=Math.atan2((prev.elevation-t.elevation)/FT_PER_METRE,leg.metres)/rad;}
     }
     if(q&&Number.isFinite(t.elevation)){
-      if(final&&q.metres>f.accuracy){angle=clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5;verticalGood&&(vertical=(Math.atan2((f.altitude-t.elevation/FT_PER_METRE),q.metres)/rad-angle)/0.7);}
+      if(final){const fp=finalProfile(f,t,prev);angle=fp?.angle??null;if(verticalGood&&fp)vertical=fp.deviation/0.7;}
       else if(!final&&!prev){reference=t.elevation;angle=0;}
       if(!final&&verticalGood&&reference!==null)vertical=(f.altitude*FT_PER_METRE-reference)/100;
     }
@@ -379,7 +398,7 @@
     $("dialSpeed").textContent=good&&Number.isFinite(state.speed)?Math.round(state.speed*1.943844)+" kt":"—";
     const rates=[...state.closingRates].sort((a,b)=>a-b), closing=rates.length>=3?rates[Math.floor(rates.length/2)]:null;
     const fpm=verticalGood&&q&&q.metres>Math.max(100,f.accuracy)&&closing>0&&Number.isFinite(t.elevation)?(t.elevation-f.altitude*FT_PER_METRE)*closing*60/q.metres:null;
-    $("dialVS").textContent=Number.isFinite(fpm)?(fpm>0?"+":"")+(fpm/100).toFixed(1):"—";
+    $("dialVS").textContent=Number.isFinite(fpm)?((Math.round(fpm/10)*10>0?"+":"")+String(Math.round(fpm/10)*10)+" fpm"):"—";
     $("dialBack").disabled=$("back").disabled;$("dialFwd").disabled=$("next").disabled;
     $("dialFlags").textContent=[!good?"GPS unavailable / low confidence":null,lateral===null?"LOC FLAG":null,vertical===null?"GS FLAG":null].filter(Boolean).join(" · ")||"Experimental deviation · not radio ILS";
     const w=dialCanvas.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1);dialCanvas.width=dialCanvas.height=Math.round(w*dpr);const c=dialCanvas.getContext("2d");c.scale(w*dpr/400,w*dpr/400);
@@ -389,12 +408,26 @@
     circle(200,200,194,"#30363c");circle(200,200,148,"#05090d");
     for(let b=0;b<360;b+=5){const a=(b-(course??0))*rad;const x=Math.sin(a),y=-Math.cos(a);line(200+x*151,200+y*151,200+x*(b%30===0?164:157),200+y*(b%30===0?164:157),"#89939c",1);if(b%30===0)text(b===0?"N":String(b/10).padStart(2,"0"),200+x*177,200+y*177,b===0?"white":"#89939c",14);}
     if(course!==null){text("▲",200,66,color,20);text(String(Math.round(course)%360).padStart(3,"0")+"°T",200,91,"#ddd",13);}else text("NO LEG COURSE",200,91,"#aaa",12);
-    for(let j=-2;j<=2;j++){if(j){circle(200+j*37,200,3.5,color);circle(200,200+j*37,3.5,color);text((Math.abs(j)*1.25).toFixed(2)+"°",200+j*37,215,color,9);text(final?(Math.abs(j)*.35).toFixed(2)+"°":Math.abs(j)*50+"ft",224,200+j*37,color,9);}}circle(200,200,9,color,false);
-    const clamp=v=>Math.max(-1,Math.min(1,v));
+    for(let j=-2;j<=2;j++){if(j){circle(200+j*37,200,3.5,color);circle(200,200+j*37,3.5,color);}}circle(200,200,9,color,false);text("2.50°",126,215,color,10);text(final?"0.70°":"100′",220,126,color,10);
+    // Two marked divisions, plus one unmarked division of needle travel.
+    const clamp=v=>Math.max(-1.5,Math.min(1.5,v));
     if(lateral!==null){const x=200+clamp(lateral)*74;line(x,112,x,288,color,4);}
     if(vertical!==null){const y=200+clamp(vertical)*74;line(112,y,288,y,color,4);}
     if(lateral===null)text("LOC",200,310,"#ffcf78",14);if(vertical===null)text("GS",306,200,"#ffcf78",14);
     text("GPS SIM",200,330,"#89939c",12);
+    if(good&&t){
+      for(const [id,x,y,size] of [["pointer",335,52,37],["secondaryArrow",375,75,24]]){
+        const el=$(id);if(el.style.visibility!=="visible")continue;
+        const a=Number(el.style.transform.match(/rotate\(([-.0-9]+)deg\)/)?.[1]);if(!Number.isFinite(a))continue;
+        c.save();c.translate(x,y);c.rotate(a*rad);text("↑",0,0,"#54baff",size);c.restore();
+      }
+      const lights=$("papi");if(verticalGood&&lights.style.visibility==="visible"){
+        const dots=[...lights.querySelectorAll("span:not(.angle-label)")];
+        text(lights.querySelector(".angle-label")?.textContent??"",330,325,"white",12);
+        dots.forEach((dot,i)=>circle(306+i*16,342,5,dot.style.color));
+        if(final)line(299,352,361,352,"#89939c",2);else{text("(",294,342,"#89939c",15);text(")",366,342,"#89939c",15);}
+      }
+    }
   }
   $("openDial").onclick=()=>{hideView();dialPage.hidden=false;document.body.classList.add("dial-open");drawDial();clearInterval(dialTimer);dialTimer=setInterval(drawDial,250);$("closeDial").focus();};
   $("closeDial").onclick=()=>{clearInterval(dialTimer);dialPage.hidden=true;document.body.classList.remove("dial-open");$("openDial").focus();};

@@ -52,4 +52,11 @@ Coordinate entry supports hemisphere prefixes/suffixes, decimal degrees, decimal
 Persistent GPS-derived ILS / GS simulation with To Main and Back/Fwd. Red final and yellow intermediate needles/scales; grey compass with white N. Lateral full scale is provisionally 2.5 degrees, final vertical 0.7 degrees, intermediate vertical 100 ft. Lateral indication unavailable without a defined previous waypoint; vertical can still display. Flags suppress unavailable or stale indications. Not radio ILS or operational guidance.
 
 ## v4.0e
-Close-in 4 NM radius map, remaining legs and phone determine close mode; otherwise named routes fit route points only, direct targets fit phone. Hold VIEW for three seconds to latch; To Main closes. Dial uses activation GPS origin for first leg, labels deviation dots, shows GS and experimental average vertical rate to target in hundreds of ft/min using measured closing speed. Positive is climb. Rate unavailable without reliable altitude and closing movement. Not flight guidance.
+Close-in 4 NM radius map, remaining legs and phone determine close mode; otherwise named routes fit route points only, direct targets fit phone. Hold VIEW for three seconds to latch; To Main closes. Dial uses activation GPS origin for first leg, labels deviation dots, shows GS and experimental average vertical rate to target in ft/min, rounded to the nearest 10 ft/min (e.g. -500 fpm) using measured closing speed. Positive is climb. Rate unavailable without reliable altitude and closing movement. Not flight guidance.
+
+### v4.0e profile and overlay revision
+Final legs with a preceding waypoint use the altitude-derived angle clamped to 2.6–6 degrees, anchored at the destination and evaluated using projected along-track distance. Direct targets and single-target routes use the configured angle. Missing preceding altitude suppresses final profile indications. Both final displays share angular deviation. Out-of-range manual angles require confirmation before clamping. Dial overlays mirror the main pointers and PAPI; only outer scale labels remain. Experimental only; no operational guidance.
+
+
+## v4.0f
+Both dial needles can travel one additional unmarked division beyond the outer dots (150% of the marked scale). Markings and sensitivity are unchanged: lateral limit 3.75 degrees, final vertical limit 1.05 degrees, intermediate vertical limit 150 ft, in either direction. Experimental GPS simulation only.
