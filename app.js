@@ -567,10 +567,6 @@
     const magnitude=Math.abs(amount).toFixed(digits);
     return Number(magnitude)===0?magnitude+unit:(amount<0?negative:positive)+" "+magnitude+unit;
   }
-  function dialPressure(id) {
-    const input=$(id);
-    return input.value&&input.validity.valid?input.valueAsNumber+" hPa":"—";
-  }
   function mirrorDialPointers(show) {
     for(const [mainId,dialId] of [["northPointer","dialNorthPointer"],["pointer","dialPointer"],
       ["secondaryArrow","dialSecondaryArrow"],["nextTrack","dialNextTrack"]]){
@@ -588,9 +584,9 @@
     const color=final?"#ff5555":"#d6b43e", rad=Math.PI/180;
     $("dialCourse").textContent=course===null?"Course unavailable":String(Math.round(course)%360).padStart(3,"0")+"°T";
     $("dialTarget").textContent=t?nameOf(t):"—";$("dialDistance").textContent=q?fmt(q.metres/NM_METRES)+" NM":"—";
-    $("dialHeight").textContent=fresh&&Number.isFinite(f.altitude)&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
-    $("dialQfe").textContent=dialPressure("qfeInput");
-    $("dialQnh").textContent=dialPressure("qnhInput");
+    const gpsAltitudeFeet=fresh&&Number.isFinite(f.altitude)?f.altitude*FT_PER_METRE:null;
+    $("dialHeight").textContent=gpsAltitudeFeet!==null&&Number.isFinite(t?.elevation)?Math.round(t.elevation-gpsAltitudeFeet)+" ft":"—";
+    $("dialGpsAltitude").textContent=gpsAltitudeFeet===null?"—":Math.round(gpsAltitudeFeet)+" ft";
     mirrorDialPointers(fresh&&!!t);
     $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE"):"—";
     $("dialLeg").style.color=t?color:"white";
