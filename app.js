@@ -563,16 +563,39 @@
     return {t,f,final,fresh,good,q,lateral,vertical,course,fp,verticalGood};
   }
   function syncDialIfOpen(){if(!$("dialPage").hidden)drawDial();}
+  function deviationLabel(amount, positive, negative, unit, digits) {
+    const magnitude=Math.abs(amount).toFixed(digits);
+    return Number(magnitude)===0?magnitude+unit:(amount<0?negative:positive)+" "+magnitude+unit;
+  }
+  function dialPressure(id) {
+    const input=$(id);
+    return input.value&&input.validity.valid?input.valueAsNumber+" hPa":"—";
+  }
+  function mirrorDialPointers(show) {
+    for(const [mainId,dialId] of [["northPointer","dialNorthPointer"],["pointer","dialPointer"],
+      ["secondaryArrow","dialSecondaryArrow"],["nextTrack","dialNextTrack"]]){
+      const source=$(mainId), copy=$(dialId);
+      const visible=show&&source.style.visibility==="visible";
+      copy.hidden=!visible;
+      copy.style.display=visible?"":"none";
+      copy.style.visibility=visible?"visible":"hidden";
+      copy.style.transform=source.style.transform;
+      if(mainId==="nextTrack")copy.textContent=source.textContent;
+    }
+  }
   function drawDial(){
     const {t,f,final,fresh,good,q,lateral,vertical,course,fp,verticalGood}=deviations();
     const color=final?"#ff5555":"#d6b43e", rad=Math.PI/180;
     $("dialCourse").textContent=course===null?"Course unavailable":String(Math.round(course)%360).padStart(3,"0")+"°T";
     $("dialTarget").textContent=t?nameOf(t):"—";$("dialDistance").textContent=q?fmt(q.metres/NM_METRES)+" NM":"—";
     $("dialHeight").textContent=fresh&&Number.isFinite(f.altitude)&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
+    $("dialQfe").textContent=dialPressure("qfeInput");
+    $("dialQnh").textContent=dialPressure("qnhInput");
+    mirrorDialPointers(fresh&&!!t);
     $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE"):"—";
     $("dialLeg").style.color=t?color:"white";
     
-    $("dialSpeed").textContent=good&&Number.isFinite(state.speed)?Math.round(state.speed*1.943844)+" kt":"—";
+    $("dialSpeed").textContent="SOG "+(good&&Number.isFinite(state.speed)?Math.round(state.speed*1.943844):"—")+" kt";
     const rates=[...state.closingRates].sort((a,b)=>a-b), closing=rates.length>=3?rates[Math.floor(rates.length/2)]:null;
     const fpm=verticalGood&&q&&q.metres>Math.max(100,f.accuracy)&&closing>0&&Number.isFinite(t.elevation)?(t.elevation-f.altitude*FT_PER_METRE)*closing*60/q.metres:null;
     $("dialVS").textContent=Number.isFinite(fpm)?((Math.round(fpm/10)*10>0?"+":"")+String(Math.round(fpm/10)*10)+" fpm"):"—";
@@ -588,16 +611,24 @@
     for(let j=-2;j<=2;j++){if(j){circle(200+j*37,200,3.5,color);circle(200,200+j*37,3.5,color);}}circle(200,200,9,color,false);text("2.50°",126,215,color,10);text(final?"0.70°":"100′",220,126,color,10);
     // Two marked divisions, plus one unmarked division of needle travel.
     const clamp=v=>Math.max(-1.5,Math.min(1.5,v));
-    if(lateral!==null){const x=200+clamp(lateral)*74;c.setLineDash(!good||Math.abs(lateral)>1?[5,5]:[]);line(x,112,x,288,color,4);c.setLineDash([]);}
-    if(vertical!==null){const y=200+clamp(vertical)*74;c.setLineDash(fp.low||Math.abs(vertical)>1?[5,5]:[]);line(112,y,288,y,color,4);c.setLineDash([]);}
+    const lateralDotted=lateral!==null&&(!good||Math.abs(lateral)>1);
+    const verticalDotted=vertical!==null&&(fp.low||Math.abs(vertical)>1);
+    const x=200+clamp(lateral??0)*74, y=200+clamp(vertical??0)*74;
+    if(lateral!==null){c.setLineDash(lateralDotted?[5,5]:[]);line(x,112,x,288,color,4);}
+    if(vertical!==null){c.setLineDash(verticalDotted?[5,5]:[]);line(112,y,288,y,color,4);}
+    c.setLineDash([]);
+    function badge(label, bx, by) {
+      c.font="bold 14px system-ui";
+      const width=c.measureText(label).width+10;
+      c.fillStyle="#080f16";
+      c.fillRect(bx-width/2,by-10,width,20);
+      text(label,bx,by,color,14,true);
+    }
+    if(lateralDotted)badge(deviationLabel(lateral*2.5,"R","L","°",1),x,302);
+    if(verticalDotted)badge(deviationLabel(fp.deviation,"Down","Up",final?"°":" ft",final?1:0),343,y);
     if(lateral===null)text("LOC",200,310,"#ffcf78",14);if(vertical===null)text("GS",306,200,"#ffcf78",14);
     text("GPS SIM",200,330,"#89939c",12);
     if(fresh&&t){
-      for(const [id,x,y,size] of [["pointer",335,52,37],["secondaryArrow",375,75,24]]){
-        const el=$(id);if(el.style.visibility!=="visible")continue;
-        const a=Number(el.style.transform.match(/rotate\(([-.0-9]+)deg\)/)?.[1]);if(!Number.isFinite(a))continue;
-        c.save();c.translate(x,y);c.rotate(a*rad);text("↑",0,0,"#54baff",size);c.restore();
-      }
       const lights=$("papi");if(fp&&lights.style.visibility==="visible"){
         c.save();c.globalAlpha=fp.low?0.65:1;
         const dots=[...lights.querySelectorAll("span:not(.angle-label)")];

@@ -1,4 +1,4 @@
-const CACHE = "true-vector-v4.0h";
+const CACHE = "true-vector-v4.1a";
 const ASSETS = ["./","./index.html","./styles.css","./data.js","./app.js","./manifest.webmanifest","./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));

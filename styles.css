@@ -53,20 +53,20 @@ footer { padding:14px 2px 0; }
 @media (min-width:440px) { .app { padding-left:24px; padding-right:24px; } }
 .metric[data-confidence="poor"] .metric-value {color:var(--red);opacity:1}
 #distance[data-confidence="good"]{color:var(--green)} #distance[data-confidence="moderate"]{color:var(--amber)} #distance[data-confidence="poor"]{color:var(--red)}
-.distance-value #pointer{font-size:48px;letter-spacing:0;align-self:center;visibility:hidden;display:inline-block;color:var(--accent);margin-left:8px}.distance-value #distance{font-size:clamp(60px,19vw,100px)}
+.distance-value .target-pointer{font-size:48px;letter-spacing:0;align-self:center;visibility:hidden;display:inline-block;color:var(--accent);margin-left:8px}.distance-value #distance{font-size:clamp(60px,19vw,100px)}
 .slope-metric,.eta-metric{position:relative;padding-right:95px;padding-left:95px}#papi,#gs{position:absolute;right:4px;top:40%;font-size:15px}#papi{visibility:hidden;display:flex;gap:3px}#etaNote{font-size:14px} .flash{animation:flash 2s infinite}@keyframes flash{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.flash{animation:none;outline:1px solid currentColor}}
 input[type=password],select{width:100%;min-height:44px;background:#0e171e;color:var(--text);border:1px solid #40515e;border-radius:7px;padding:9px;font:inherit}#routeList,#wakeStatus{font-size:12px;color:var(--muted)}
 
-.distance-value #pointer{font-size:60px;margin-left:5px;line-height:1}#gs{font-size:17px}#gpsAltitude{font-size:14px}#routeProgress{margin-top:7px;font-size:14px;line-height:1.5}.active-leg{color:#fff;font-weight:750}.inactive-leg{color:var(--muted)}.flash{animation:flash21 1.8s infinite;border-radius:8px}@keyframes flash21{0%,100%{background:transparent;opacity:1}50%{background:#70451d;opacity:.55}}@media(prefers-reduced-motion:reduce){.flash{animation:none;outline:2px solid currentColor}}.lookup-tools{margin-top:14px;border-top:1px solid var(--line)}.lookup-tools[open]{display:grid;gap:7px}.lookup-tools button{margin:5px 0;width:100%}
+.distance-value .target-pointer{font-size:60px;margin-left:5px;line-height:1}#gs{font-size:17px}#gpsAltitude{font-size:14px}#routeProgress{margin-top:7px;font-size:14px;line-height:1.5}.active-leg{color:#fff;font-weight:750}.inactive-leg{color:var(--muted)}.flash{animation:flash21 1.8s infinite;border-radius:8px}@keyframes flash21{0%,100%{background:transparent;opacity:1}50%{background:#70451d;opacity:.55}}@media(prefers-reduced-motion:reduce){.flash{animation:none;outline:2px solid currentColor}}.lookup-tools{margin-top:14px;border-top:1px solid var(--line)}.lookup-tools[open]{display:grid;gap:7px}.lookup-tools button{margin:5px 0;width:100%}
 
 #gs,#gpsAltitude,.bearing-line strong{font-size:20px;font-weight:700}.bearing-line{font-size:14px}.eta-metric{padding-right:100px;padding-left:100px}.library-panel{display:grid;gap:7px;border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:8px}.wide{width:100%}.form-actions{flex-wrap:wrap}
 #routeEditor[hidden]{display:none} #routeEditor{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:8px} .library-panel h3{margin:4px 0;font-size:18px}
-#secondaryArrow{font-size:30px;color:var(--accent);display:inline-block;visibility:hidden;line-height:1;letter-spacing:0}#gs{color:white}#gs::first-letter{color:inherit}#etaNote strong{color:white;font-size:20px}#papi.destination{border-bottom:2px solid var(--muted);padding-bottom:3px}.gps-alt-label{color:var(--muted);font-size:11px;margin-top:8px}.gps-alt-label strong{color:white;display:block}textarea{width:100%;background:#0e171e;color:white;font:inherit}#rnpReview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.gps-actions{margin-bottom:10px}
+.following-pointer{font-size:30px;color:var(--accent);display:inline-block;visibility:hidden;line-height:1;letter-spacing:0}#gs{color:white}#gs::first-letter{color:inherit}#etaNote strong{color:white;font-size:20px}#papi.destination{border-bottom:2px solid var(--muted);padding-bottom:3px}.gps-alt-label{color:var(--muted);font-size:11px;margin-top:8px}.gps-alt-label strong{color:white;display:block}textarea{width:100%;background:#0e171e;color:white;font:inherit}#rnpReview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.gps-actions{margin-bottom:10px}
 .gs-label{color:var(--muted)}
 
 #papi.intermediate::before{content:"(";color:var(--muted)}
 #papi.intermediate::after{content:")";color:var(--muted)}
-#pointer,#secondaryArrow,#papi{-webkit-user-select:none;user-select:none;pointer-events:none}
+.target-pointer,.following-pointer,#papi{-webkit-user-select:none;user-select:none;pointer-events:none}
 
 .route-slot{display:flex;gap:8px;align-items:center}.route-slot select{flex:1;min-width:0}.route-slot button{flex:0 0 auto}
 
@@ -86,7 +86,7 @@ input[type=password],select{width:100%;min-height:44px;background:#0e171e;color:
 .view-row #routeProgress > div:not(:last-child)::after { content:" →"; color:var(--muted); }
 .view-row .target-meta { font-size:10px; overflow-wrap:anywhere; }
 
-.distance-value #northPointer{font-size:18px;letter-spacing:0;align-self:center;display:inline-flex;flex-direction:column;align-items:center;visibility:hidden;color:#a9bac6;line-height:1;pointer-events:none;user-select:none}.distance-value #northPointer small{font-size:9px;letter-spacing:0}#papi{overflow:visible}#papi .angle-label{position:absolute;bottom:100%;left:0;right:0;text-align:center;color:white;font-size:12px;white-space:nowrap}
+.distance-value .north-pointer{font-size:18px;letter-spacing:0;align-self:center;display:inline-flex;flex-direction:column;align-items:center;visibility:hidden;color:#a9bac6;line-height:1;pointer-events:none;user-select:none}.distance-value .north-pointer small{font-size:9px;letter-spacing:0}#papi{overflow:visible}#papi .angle-label{position:absolute;bottom:100%;left:0;right:0;text-align:center;color:white;font-size:12px;white-space:nowrap}
 
 .view-buttons{display:flex;flex-direction:column;gap:8px} #openDial{font-size:12px} #dialPage[hidden]{display:none} #dialPage{position:fixed;inset:0;z-index:110;background:#080f16;overflow:auto;padding: max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));color:white} .dial-head,.dial-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.dial-head strong{font-size:13px}.dial-info{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0;font-size:11px;color:#a9bac6}.dial-info strong{display:block;color:white;font-size:20px;overflow-wrap:anywhere}.dial-info>div:nth-child(even){text-align:right}#dialCanvas{display:block;width:100%;max-width:480px;aspect-ratio:1;margin:auto}#dialFlags{min-height:44px;text-align:center;font-size:13px;color:#ffcf78;padding:8px}.dial-actions button{flex:1}body.dial-open{overflow:hidden}
 
@@ -101,3 +101,12 @@ input[type=password],select{width:100%;min-height:44px;background:#0e171e;color:
 .recording-mark { color: #ff8181; font-size: .75rem; font-weight: 700; }
 .map-recording { position: absolute; top: 12px; right: 14px; z-index: 2; }
 .transfer-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+
+
+.dial-pressure { display: block; margin-top: 4px; font-size: 11px; line-height: 1.3; }
+.dial-rose { position: relative; width: 100%; max-width: min(480px, 52dvh); margin-inline: auto; }
+.dial-pointers { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: .3rem; pointer-events: none; }
+.dial-pointers .target-pointer { margin: 0; font-size: clamp(23px, 8vw, 36px); }
+.dial-pointers .following-pointer { font-size: clamp(14px, 5vw, 21px); }
+.dial-pointers .north-pointer { font-size: 14px; }
+#dialNextTrack { color: var(--accent); font-size: 10px; }

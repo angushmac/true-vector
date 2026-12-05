@@ -13,7 +13,7 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand">TRUE VECTOR <span class="version">V4.0h · BETA</span></div>
+      <div class="brand">TRUE VECTOR <span class="version">V4.1a · BETA</span></div>
       <span class="recording-mark" id="mainRecording" hidden></span><div class="status" id="gpsStatus" role="status" aria-live="polite">GPS NOT STARTED</div>
     </header>      <div class="form-actions gps-actions">
         <button type="button" id="startGps" class="primary">Start GPS</button>
@@ -28,15 +28,23 @@
 
     <section id="dialPage" hidden aria-label="Experimental GPS dial">
       <div class="dial-head"><strong>GPS · ILS / GS SIMULATION <span class="recording-mark" id="dialRecording" hidden></span></strong><div class="dial-nav"><button id="closeDial">To Main</button><button id="dialMap">MAP</button></div></div>
-      <div class="dial-info"><div>ACTIVE TARGET<strong id="dialTarget">—</strong></div><div>DISTANCE<strong id="dialDistance">—</strong></div><div>HEIGHT DIFFERENCE<strong id="dialHeight">—</strong></div></div>
-      <div id="dialCourse" aria-label="Selected true track">—</div><canvas id="dialCanvas" role="img" aria-label="Simulated route deviation dial"></canvas>
-      <div class="dial-info"><div>Suggested vertical speed<strong id="dialVS">—</strong></div><div>GS<strong id="dialSpeed">—</strong></div></div><div id="dialFlags" role="status"></div><div class="dial-leg"><span id="dialLeg">—</span></div><div class="dial-actions"><button id="dialBack">Back</button><button id="dialFwd">Fwd</button></div>
+      <div class="dial-info"><div>ACTIVE TARGET<strong id="dialTarget">—</strong></div><div>DISTANCE<strong id="dialDistance">—</strong></div><div>HEIGHT DIFFERENCE<strong id="dialHeight">—</strong><small class="dial-pressure">QFE <span id="dialQfe">—</span><br>QNH <span id="dialQnh">—</span><br>Manual settings</small></div></div>
+      <div id="dialCourse" aria-label="Selected true track">—</div><div class="dial-rose">
+        <canvas id="dialCanvas" role="img" aria-label="Simulated route deviation dial"></canvas>
+        <div class="dial-pointers" aria-label="GPS track-relative pointers">
+          <span id="dialNorthPointer" class="north-pointer" aria-label="North relative to GPS track">↑<small>N</small></span>
+          <span id="dialPointer" class="target-pointer" aria-label="Track relative direction">↑</span>
+          <span id="dialSecondaryArrow" class="following-pointer" aria-label="Bearing to following target">↑</span>
+          <small id="dialNextTrack"></small>
+        </div>
+      </div>
+      <div class="dial-info"><div>Suggested vertical speed<strong id="dialVS">—</strong></div><div>Groundspeed<strong id="dialSpeed">SOG — kt</strong></div></div><div id="dialFlags" role="status"></div><div class="dial-leg"><span id="dialLeg">—</span></div><div class="dial-actions"><button id="dialBack">Back</button><button id="dialFwd">Fwd</button></div>
       <p class="help">GPS simulation only · not actual ILS signals. BETA — EXPERIMENTAL. Not for flight navigation or approach guidance. GPS altitude datum may differ from target elevation.</p>
     </section>
     <section class="readouts" aria-label="Navigation information">
       <div class="distance-block">
         <div class="eyebrow">DISTANCE</div>
-        <div class="distance-value"><span id="northPointer" aria-label="North relative to GPS track">↑<small>N</small></span><span id="distance">—.—</span><small>NM</small><span id="pointer" aria-label="Track relative direction">↑</span><span id="secondaryArrow" aria-label="Bearing to following target">↑</span><small id="nextTrack"></small></div>
+        <div class="distance-value"><span id="northPointer" class="north-pointer" aria-label="North relative to GPS track">↑<small>N</small></span><span id="distance">—.—</span><small>NM</small><span id="pointer" class="target-pointer" aria-label="Track relative direction">↑</span><span id="secondaryArrow" class="following-pointer" aria-label="Bearing to following target">↑</span><small id="nextTrack"></small></div>
         <div class="bearing-line">TRUE BEARING <strong id="bearing">——°T</strong></div>
       </div>
 
@@ -76,6 +84,11 @@
       <details class="lookup-tools"><summary>Waypoint database / what3words</summary>        <label>UK waypoint identifier (imported data)</label><input id="lookup" type="text" placeholder="I-GOS / SOSAB"><button type="button" id="findPoint">Find waypoint</button><label>Import verified waypoint JSON</label><input id="importPoints" type="file" accept=".json">
         <label>what3words (online, own API key)</label><input id="words" type="text" placeholder="word.word.word"><input id="wkey" type="password" placeholder="API key (not saved)"><button type="button" id="findWords">Resolve words</button>
 </details>
+      <details class="library-panel"><summary>ILS / GS pressure notes</summary>
+        <p class="help">Optional manual reference values for this session. These pressure settings do not change the GPS height or deviations.</p>
+        <label for="qfeInput">QFE (hPa)</label><input type="number" id="qfeInput" min="1" step="0.1" autocomplete="off">
+        <label for="qnhInput">QNH (hPa)</label><input type="number" id="qnhInput" min="1" step="0.1" autocomplete="off">
+      </details>
       <details class="library-panel"><summary>Import, export and backup</summary>
         <label for="exportScope">Export contents</label>
         <select id="exportScope"><option value="backup">Targets, routes and settings backup</option><option value="targets">All targets</option><option value="target">Selected target</option><option value="routes">All routes</option><option value="route">Selected route</option></select>

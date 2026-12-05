@@ -1,6 +1,13 @@
-# True Vector v4.0h BETA
+# True Vector v4.1a BETA
 
-The v4.0h source review, deployment instructions and actual test results are in [RELEASE-NOTES.md](RELEASE-NOTES.md). This build is experimental and intended for ground testing.
+This experimental ground-test release adds four ILS / GS display changes.
+
+- The height-difference readout shows optional QFE and QNH pressure settings in smaller type. Enter them under **ILS / GS pressure notes** in the main controls. Values start blank each session and do not affect the GPS profile.
+- Dotted bars show the full deviation magnitude and the direction of the displayed needle, in the same colour as the bar. LOC and final GS use degrees. Intermediate vertical deviation uses feet.
+- Groundspeed is shown as **SOG … kt**.
+- The top-right pointer group mirrors MAIN, including the north pointer, active-target arrow and the following-target indication when available.
+
+All 13 automated tests passed, including Chromium checks for the manual pressure display, SOG, mirrored arrow and dotted-bar readouts. Physical iPhone and Windows devices were outside this test run. The [v4.0h source review and deployment instructions](RELEASE-NOTES.md) remain included.
 
 ## Previous versions
 
