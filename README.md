@@ -1,3 +1,9 @@
+# True Vector v4.0h BETA
+
+The v4.0h source review, deployment instructions and actual test results are in [RELEASE-NOTES.md](RELEASE-NOTES.md). This build is experimental and intended for ground testing.
+
+## Previous versions
+
 # v4.0g layout preview
 
 Cosmetic and screen navigation changes only. Existing v4.0f deviation, confidence and sequencing logic intentionally unchanged pending review. Not for flight navigation.

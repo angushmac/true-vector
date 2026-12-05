@@ -1,12 +1,41 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
+  const data = globalThis.TrueVectorData;
+  const freshFix = f => !!f && !state.gpsError && Date.now() - f.timestamp < 15000;
+  let storageMessages = new Set();
+  function storageWarning(message) {
+    storageMessages.add(message);
+    $("storageStatus").textContent = [...storageMessages].join(" ");
+  }
+  function load(key, fallback, validate = () => true) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      const value = JSON.parse(raw);
+      if (!validate(value)) throw Error("invalid data");
+      return value;
+    } catch (_) {
+      storageWarning("Could not read " + key + ".");
+      return fallback;
+    }
+  }
+  function store(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      return true;
+    } catch (_) {
+      storageWarning("Could not save " + key + ". Export a backup before closing.");
+      return false;
+    }
+  }
   const NM_METRES = 1852;
   const FT_PER_METRE = 3.280839895;
   const state = { target:null, watchId:null, fix:null, previousRange:null, previousTime:null, closingRates:[], lastEta:null };
 
   let breadcrumbs=[], activationFix=null;
-  function captureOrigin(){const f=state.fix;activationFix=f&&Date.now()-f.timestamp<15000&&f.accuracy<=30?{lat:f.latitude,lon:f.longitude}:null;}
+  function captureOrigin(){const f=state.fix;activationFix=freshFix(f)&&f.accuracy<=30?{lat:f.latitude,lon:f.longitude}:null;}
   const trunc5 = n => Number(String(n).includes("e")?Math.trunc(n*100000)/100000:String(n).replace(/(\.\d{5})\d+$/, "$1"));
   const sortName = (a,b) => a.localeCompare(b,"en",{numeric:true,sensitivity:"base"});
   const fmt = (n, digits=1) => Number.isFinite(n) ? n.toFixed(digits) : "—";
@@ -17,10 +46,21 @@
     const rad = Math.PI / 180, R = 6371008.8;
     const p1=lat1*rad, p2=lat2*rad, dp=(lat2-lat1)*rad, dl=(lon2-lon1)*rad;
     const a=Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
-    const c=2*Math.atan2(Math.sqrt(a),Math.sqrt(Math.max(0,1-a)));
+    const c=2*Math.atan2(Math.sqrt(Math.min(1,a)),Math.sqrt(Math.max(0,1-a)));
     const y=Math.sin(dl)*Math.cos(p2);
     const x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
     return { metres:R*c, bearing:norm360(Math.atan2(y,x)/rad) };
+  }
+
+  function mapPoint(destination, lat, lon, elevation, exaggeration) {
+    const q=distanceAndBearing(destination.lat,destination.lon,lat,lon);
+    const bearing=q.bearing*Math.PI/180;
+    return {
+      e:q.metres*Math.sin(bearing),
+      n:q.metres*Math.cos(bearing),
+      z:Number.isFinite(destination.elevation)&&Number.isFinite(elevation)
+        ?(elevation-destination.elevation)/FT_PER_METRE*exaggeration:null
+    };
   }
 
   function formatEta(seconds) {
@@ -66,7 +106,7 @@
 
   // Shared geometric profile for both displays. No extrapolation beyond the leg.
   function profile(f,t,prev,final){
-    if(!f||!t||!Number.isFinite(f.altitude)||!Number.isFinite(t.elevation)||Date.now()-f.timestamp>=15000)return null;
+    if(!f||!t||!Number.isFinite(f.altitude)||!Number.isFinite(t.elevation)||!freshFix(f))return null;
     const rad=Math.PI/180;
     let angle=final?(clampAngle(routeAngle)??clampAngle(Number($("angle").value))??3.5):0;
     let remaining=distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon).metres;
@@ -89,14 +129,16 @@
   }
   function confirmAngle(raw){const n=Number(raw), v=clampAngle(n);if(v===null)throw Error("Enter a numeric glide angle");return n===v||confirm(`Angle ${n} degrees is outside 2.6 to 6.0. Use ${v} degrees instead?`)?v:null;}
   function render() {
-    if (!state.fix || !state.target) return;
+    if (!freshFix(state.fix) || !state.target) return;
     const {latitude,longitude,altitude,altitudeAccuracy,accuracy}=state.fix;
     const result=distanceAndBearing(latitude,longitude,state.target.lat,state.target.lon);
     const nm=result.metres/NM_METRES;
     $("distance").textContent=fmt(nm,1);
     $("bearing").textContent=`${String(norm360(roundTo2(result.bearing))).padStart(3,"0")}°T`;
-    if(state.previousTime!==state.fix.timestamp) updateEta(result.metres,state.fix.timestamp);
-    const fresh=Date.now()-state.fix.timestamp<15000;
+    const fresh=freshFix(state.fix);
+    if(state.previousTime!==null&&state.fix.timestamp-state.previousTime>=15000) resetEta();
+    if(fresh&&accuracy<=30&&state.previousTime!==state.fix.timestamp) updateEta(result.metres,state.fix.timestamp);
+    if(!fresh||accuracy>30){resetEta();$("eta").textContent="--:--";$("etaNote").textContent="Waiting for reliable GPS";}
     $("distance").dataset.confidence=!fresh||!Number.isFinite(accuracy)||accuracy>30?"poor":accuracy<=10?"good":"moderate";
     $("pointer").style.visibility=fresh&&Number.isFinite(state.track)&&result.metres>accuracy?"visible":"hidden";
     $("northPointer").style.visibility=fresh&&Number.isFinite(state.track)&&accuracy<=30?"visible":"hidden";
@@ -127,7 +169,7 @@
         else { confidence="poor"; note=`Low sensor confidence (approx. ±${Math.round(combined)} m)`; }
       }
       setConfidence(fresh?confidence:"poor",fresh?note:"Stale GPS fix");
-      $("heightDiff").classList.toggle("flash",fresh&&Math.abs(heightFeet)<Number($("flash").value));
+      $("heightDiff").classList.toggle("flash",fresh&&confidence!=="poor"&&Math.abs(heightFeet)<Number($("flash").value));
       const prev=route[active-1], intermediate=active<route.length-1;
       const fp=profile(state.fix,state.target,prev,!intermediate);
       const delta=fp?.delta;
@@ -160,8 +202,8 @@
   }
 
   function saveTarget() {
-    if (!state.target) localStorage.removeItem("trueVectorTarget");
-    else localStorage.setItem("trueVectorTarget",JSON.stringify(state.target));
+    if (!state.target) store("trueVectorTarget",null);
+    else store("trueVectorTarget",JSON.stringify(state.target));
   }
 
   let route=[], active=0, points=[], saved={}, routeName="", routeAngle=null, savedAngles=Object.create(null);
@@ -169,10 +211,10 @@
   function validAngle(v){return clampAngle(v)===v&&v!==null;}
   function destinationWhites(deltaDegrees){const minutes=deltaDegrees*60, eps=1e-9;return minutes>30+eps?4:minutes>10+eps?3:minutes>=-10-eps?2:minutes>=-30-eps?1:0;}
   function readRouteAngle(id){const raw=$(id).value.trim();if(!raw)return null;const v=confirmAngle(raw);if(v===null)throw Error("Angle not accepted; edit the value and try again.");$(id).value=v;return v;}
-  function persistAngles(){localStorage.setItem("tvRouteAngles",JSON.stringify(savedAngles));}
+  
   let library=[], editing=null;
   const sameTarget=(a,b)=>a.name===b.name&&a.lat===b.lat&&a.lon===b.lon&&(a.elevation??null)===(b.elevation??null);
-  function persistLibrary(){localStorage.setItem("tvLibrary",JSON.stringify(library));}
+  function persistLibrary(){persistLibraries();}
   function listLibrary(){for(const id of ["targetLibrary","dest","finalWp","initialWp","wp4","wp5"]){const el=$(id),old=el.value;el.replaceChildren(new Option(id==="targetLibrary"?"Choose a stored target":"Choose target / none", ""),...library.map((t,i)=>({t,i})).filter(({t,i})=>id!=="targetLibrary"||String(i)===old||nameOf(t).toLowerCase().includes($("targetSearch").value.toLowerCase())).sort((a,b)=>sortName(nameOf(a.t),nameOf(b.t))).map(({t,i})=>new Option(`${nameOf(t)} | ${t.elevation??"?"} ft | ${t.lat.toFixed(5)}, ${t.lon.toFixed(5)}`,String(i))));el.value=old;}}
   function addLibrary(t){let i=library.findIndex(x=>sameTarget(x,t));if(i<0){library.push({...t});i=library.length-1;persistLibrary();}listLibrary();return i;}
   function chosen(){const v=$("targetLibrary").value;if(v===""||!library[Number(v)])throw Error("Choose a stored target first");return Number(v);}
@@ -201,15 +243,16 @@
   $("latitude").addEventListener("change",()=>{const p=parsePair($("latitude").value);if(p&&p.every(Number.isFinite)){$("latitude").value=trunc5(p[0]);$("longitude").value=trunc5(p[1]);}});
   function fill(t){$("targetName").value=t.name||"";$("latitude").value=trunc5(t.lat);$("longitude").value=trunc5(t.lon);$("targetElevation").value=t.elevation??"";}
   function resetEta(){state.previousRange=null;state.previousTime=null;state.closingRates=[];}
-  function select(){$("nextTrack").style.visibility="hidden";$("secondaryArrow").style.visibility="hidden";$("back").disabled=active===0;$("next").disabled=active+1>=route.length;state.target=route[active]||null;resetEta();updateTargetSummary();saveTarget();localStorage.setItem("tvRoute",JSON.stringify({route,active,routeName,routeAngle}));$("routeProgress").replaceChildren(...route.map((t,i)=>{const el=document.createElement("div");el.className=i===active?"active-leg":"inactive-leg";el.textContent=`${i===active?"▶ ":""}${i+1}. ${nameOf(t)}${Number.isFinite(t.elevation)?` · ${t.elevation} ft`:""}${i===route.length-1?" · Destination":""}`;return el;}));$("routeList").textContent=route.map((t,i)=>`${i===active?"▶ ":""}${i+1}. ${t.name||t.lat+", "+t.lon}`).join(" · ");if(state.target&&state.fix)render();}
+  let sequenceFrom = null;
+  function select(persist=true){sequenceFrom=null;$("nextTrack").style.visibility="hidden";$("secondaryArrow").style.visibility="hidden";$("back").disabled=active===0;$("next").disabled=active+1>=route.length;state.target=route[active]||null;resetEta();updateTargetSummary();if(persist&&store("tvRoute",JSON.stringify({route,active,routeName,routeAngle})))saveTarget();$("routeProgress").replaceChildren(...route.map((t,i)=>{const el=document.createElement("div");el.className=i===active?"active-leg":"inactive-leg";el.textContent=`${i===active?"▶ ":""}${i+1}. ${nameOf(t)}${Number.isFinite(t.elevation)?` · ${t.elevation} ft`:""}${i===route.length-1?" · Destination":""}`;return el;}));$("routeList").textContent=route.map((t,i)=>`${i===active?"▶ ":""}${i+1}. ${t.name||t.lat+", "+t.lon}`).join(" · ");if(state.target&&state.fix)render();}
   function attempt(fn){try{fn()}catch(e){alert(e.message)}}
   $("back").onclick=()=>{if(active>0){active--;select()}};
   $("routeSearch").oninput=listSaved;$("targetSearch").oninput=listLibrary;
   $("next").onclick=()=>{if(active+1<route.length){active++;select()}};
   function clearActive(){breadcrumbs=[];captureOrigin();route=[];active=0;routeName="";routeAngle=null;select();for(const id of ["distance","bearing","slope","heightDiff","eta","etaNote"])$(id).textContent="—";$("nextTrack").style.visibility="hidden";$("northPointer").style.visibility=$("secondaryArrow").style.visibility=$("pointer").style.visibility=$("papi").style.visibility="hidden";$("heightDiff").classList.remove("flash");}
   $("clearTarget").onclick=clearActive;
-  $("here").onclick=()=>attempt(()=>{if(!state.fix||Date.now()-state.fix.timestamp>15000)throw Error("Fresh GPS fix required");const name=prompt("Name this captured location (required)","");if(!name||!name.trim()||name.trim().toUpperCase()==="HERE")return;clearForm();fill({name:name.trim(),lat:state.fix.latitude,lon:state.fix.longitude,elevation:Number.isFinite(state.fix.altitude)?Math.round(state.fix.altitude*FT_PER_METRE):null});$("libraryStatus").textContent="Captured. Check details and save new target.";});
-  $("importPoints").onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data)||!data.every(t=>typeof t.name==="string"&&Number.isFinite(t.lat)&&Math.abs(t.lat)<=90&&Number.isFinite(t.lon)&&Math.abs(t.lon)<=180))throw Error("Expected array of name, lat, lon records");points=data;localStorage.setItem("tvPoints",JSON.stringify(points));alert(`${points.length} points imported; verify cycle and coordinates.`)}catch(e){alert(e.message)}};
+  $("here").onclick=()=>attempt(()=>{if(!state.fix||!freshFix(state.fix))throw Error("Fresh GPS fix required");const name=prompt("Name this captured location (required)","");if(!name||!name.trim()||name.trim().toUpperCase()==="HERE")return;clearForm();fill({name:name.trim(),lat:state.fix.latitude,lon:state.fix.longitude,elevation:Number.isFinite(state.fix.altitude)?Math.round(state.fix.altitude*FT_PER_METRE):null});$("libraryStatus").textContent="Captured. Check details and save new target.";});
+  $("importPoints").onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data)||!data.every(t=>typeof t.name==="string"&&Number.isFinite(t.lat)&&Math.abs(t.lat)<=90&&Number.isFinite(t.lon)&&Math.abs(t.lon)<=180))throw Error("Expected array of name, lat, lon records");points=data;store("tvPoints",JSON.stringify(points));alert(`${points.length} points imported; verify cycle and coordinates.`)}catch(e){alert(e.message)}};
   $("findPoint").onclick=()=>attempt(()=>{const matches=points.filter(t=>t.name.toUpperCase()===$("lookup").value.trim().toUpperCase());if(matches.length!==1)throw Error(matches.length?"Ambiguous identifier; enter coordinates manually":"No matching imported waypoint");fill({...matches[0],elevation:null})});
   $("findWords").onclick=async()=>{try{const words=$("words").value.trim().replace(/^\/\/\//,"");if(!$("wkey").value)throw Error("API key required");const r=await fetch("https://api.what3words.com/v3/convert-to-coordinates?"+new URLSearchParams({words,key:$("wkey").value}));const d=await r.json();if(!r.ok||!d.coordinates)throw Error(d.error?.message||"Lookup failed");if(d.country!=="GB"&&!confirm(`Result country: ${d.country}. Use it?`))return;fill({name:words,lat:d.coordinates.lat,lon:d.coordinates.lng,elevation:null})}catch(e){alert(e.message)}};
   function previewRoute(){const r=saved[$("savedRoutes").value];$("savedPreview").textContent=r?r.map(t=>`${nameOf(t)} (${t.elevation??"?"} ft)`).join(" → ")+` | Final angle: ${savedAngles[$("savedRoutes").value]??"default"}${validAngle(savedAngles[$("savedRoutes").value])?"°":""}`:"No saved route selected";}
@@ -228,27 +271,106 @@
   $("newRoute").onclick=()=>openEditor(null);
   $("editRoute").onclick=()=>attempt(()=>{const k=$("savedRoutes").value;if(!saved[k])throw Error("Choose a saved route");openEditor(k);});
   $("cancelRoute").onclick=closeEditor;
-  $("saveRoute").onclick=()=>attempt(()=>{if($("dest").value==="")throw Error("Choose a destination");const r=["wp5","wp4","initialWp","finalWp","dest"].map(id=>$(id).value).filter(v=>v!=="").map(v=>({...library[Number(v)]}));const k=$("routeName").value.trim()||nameOf(r.at(-1));const glide=readRouteAngle("routeGlide");if(k!==editingRoute&&saved[k]&&!confirm("Replace saved route "+k+"?"))return;if(editingRoute!==null&&editingRoute!==k){delete saved[editingRoute];delete savedAngles[editingRoute];}saved[k]=r;savedAngles[k]=glide;persistAngles();localStorage.setItem("tvSaved",JSON.stringify(saved));listSaved();$("savedRoutes").value=k;previewRoute();closeEditor();});
-  $("deleteRoute").onclick=()=>attempt(()=>{const k=$("savedRoutes").value;if(!saved[k])throw Error("Choose a saved route");if(!confirm("Delete saved route "+k+"? Any active copy remains until cleared."))return;delete saved[k];delete savedAngles[k];persistAngles();localStorage.setItem("tvSaved",JSON.stringify(saved));listSaved();closeEditor();});
+  $("saveRoute").onclick=()=>attempt(()=>{if($("dest").value==="")throw Error("Choose a destination");const r=["wp5","wp4","initialWp","finalWp","dest"].map(id=>$(id).value).filter(v=>v!=="").map(v=>({...library[Number(v)]}));const k=$("routeName").value.trim()||nameOf(r.at(-1));const glide=readRouteAngle("routeGlide");if(k!==editingRoute&&saved[k]&&!confirm("Replace saved route "+k+"?"))return;if(editingRoute!==null&&editingRoute!==k){delete saved[editingRoute];delete savedAngles[editingRoute];}saved[k]=r;savedAngles[k]=glide;persistLibraries();listSaved();$("savedRoutes").value=k;previewRoute();closeEditor();});
+  $("deleteRoute").onclick=()=>attempt(()=>{const k=$("savedRoutes").value;if(!saved[k])throw Error("Choose a saved route");if(!confirm("Delete saved route "+k+"? Any active copy remains until cleared."))return;delete saved[k];delete savedAngles[k];persistLibraries();listSaved();closeEditor();});
   $("recall").onclick=()=>attempt(()=>{const k=$("savedRoutes").value,r=saved[k];if(!r)throw Error("Choose a saved route");breadcrumbs=[];captureOrigin();route=r.map(t=>({...t}));routeName=k;routeAngle=savedAngles[k]??null;active=0;select();});
   let pendingImport=null;
   function compactCoord(raw,limit){const m=raw.match(/^(\d{2,3})(\d{2})(\d{2}(?:\.\d+)?)([NSEW])$/i);if(!m||m[1].length!==(limit===90?2:3))throw Error("Invalid compact coordinate: "+raw);const n=parseCoord(`${m[1]} ${m[2]} ${m[3]}${m[4]}`,limit);if(!Number.isFinite(n))throw Error("Invalid coordinate: "+raw);return trunc5(n);}
-  function parseRnp(text){const rows=[...text.matchAll(/(?:^|\s)([A-Z0-9]+)\s+(\d{3})\s+([A-Z]{2})\s+/g)];if(!rows.length||rows[0][2]!=="001")throw Error("Expected sequence 001 and path terminator");const targets=[],notes=[];for(let i=0;i<rows.length;i++){const m=rows[i],body=text.slice(m.index+m[0].length,rows[i+1]?.index??text.length).trim();if(Number(m[2])!==i+1)throw Error("Non-consecutive sequence");if(!["IF","TF"].includes(m[3])){notes.push(`${m[2]} ${m[3]} excluded: unsupported path terminator`);if(i!==rows.length-1)throw Error("Unsupported non-final leg");continue;}const c=body.match(/(\d{6}(?:\.\d+)?[NS])\s+(\d{7}(?:\.\d+)?[EW])/i);if(!c)throw Error("Missing coordinates at "+m[2]);const fields=body.slice(0,c.index).trim().split(/\s+/);const name=fields[0],level=fields.at(-2);if(!name||name==="-"||!/^(-|\d+)$/.test(level))throw Error("Unrecognised name or level at "+m[2]);targets.push({name,lat:compactCoord(c[1],90),lon:compactCoord(c[2],180),elevation:level==="-"?null:Number(level),path:m[3],sequence:m[2]});}if(!targets.length||targets.length>5)throw Error("Expected one to five coordinate targets");return {targets,notes};}
+  function parseRnp(text) {
+    if(text.length>200000)throw Error("Pasted table exceeds 200,000 characters.");
+    const input=text.trim().replace(/\u00a0/g," ").replace(/\r\n?/g,"\n").replace(/[–—]/g,"-");
+    const targets=[],notes=[];
+    const add=(seq,path,name,lat,lon,elevation,last)=>{
+      if(Number(seq)!==targets.length+1)throw Error("Non-consecutive sequence at "+seq);
+      if(!["IF","TF"].includes(path)){
+        if(!last)throw Error(seq+" "+path+": unsupported non-final path terminator");
+        notes.push(seq+" "+path+" excluded: unsupported final path terminator");
+        return;
+      }
+      if(!name||name==="-"||!Number.isFinite(lat)||!Number.isFinite(lon))throw Error(seq+": missing or invalid waypoint name or coordinates");
+      if(elevation===null)notes.push(seq+" "+name+": altitude unknown");
+      targets.push({name,lat,lon,elevation,path,sequence:seq});
+    };
+    const lines=input.split("\n").filter(line=>line.trim());
+    const tabular=lines.filter(line=>/^\s*\d{3}\s*\t/.test(line));
+    if(tabular.length&&tabular.length===lines.length){
+      tabular.forEach((line,i)=>{
+        const [seq,path,name,lat,lon,alt="",...extra]=line.split("\t").map(v=>v.trim());
+        if(!/^[A-Z]{2}$/i.test(path??""))throw Error(seq+": missing path terminator");
+        if(extra.length)throw Error(seq+": unexpected extra columns");
+        const elevation=/^[+-]?\d+(?:\.\d+)?$/.test(alt)&&Number.isFinite(Number(alt))?Number(alt):null;
+        if(alt&&alt!=="-"&&elevation===null)notes.push(seq+": unrecognised altitude "+alt);
+        add(seq,path.toUpperCase(),name,parseCoord(lat??"",90),parseCoord(lon??"",180),elevation,i===tabular.length-1);
+      });
+    } else {
+      const rows=[...input.matchAll(/(?:^|\s)([A-Z0-9][A-Z0-9-]*)\s+(\d{3})\s+([A-Z]{2})(?=\s|$)/gi)];
+      if(!rows.length)throw Error("Expected a copied procedure table or True Vector tab-separated RNP text.");
+      rows.forEach((row,i)=>{
+        const [, ,seq,rawPath]=row, path=rawPath.toUpperCase(),last=i===rows.length-1;
+        if(!["IF","TF"].includes(path)){add(seq,path,null,null,null,null,last);return;}
+        const body=input.slice(row.index+row[0].length,rows[i+1]?.index??input.length).trim();
+        const compact=body.match(/\b(\d{6}(?:\.\d+)?[NS])\s*[,;]?\s+(\d{7}(?:\.\d+)?[EW])\b/i);
+        const spaced=compact?null:body.match(/\b([NS]\s*\d{1,2}(?:[ °º:'′"]+\d+(?:\.\d+)?){0,2}[°'′"]*)\s*[,;]?\s*([EW]\s*\d{1,3}(?:[ °º:'′"]+\d+(?:\.\d+)?){0,2}[°'′"]*)/i);
+        const coord=compact??spaced;
+        if(!coord)throw Error(seq+": coordinates missing or unrecognised");
+        const fields=body.slice(0,coord.index).trim().split(/\s+/),name=fields[0];
+        // The original compact layout has a level and a trailing column before coordinates.
+        // Ignore position-based levels in other layouts, where the column can be ambiguous.
+        const level=compact&&fields.length>=3?fields.at(-2):null;
+        const explicit=body.match(/\b(?:ALT(?:ITUDE)?|ELEV(?:ATION)?)\s*[:=]\s*([+-]?\d+(?:\.\d+)?)\s*(?:FT\b|$)/i);
+        const raw=explicit?.[1]??level;
+        const elevation=raw&&/^[+-]?\d+(?:\.\d+)?$/.test(raw)&&Number.isFinite(Number(raw))?Number(raw):null;
+        add(seq,path,name,compact?compactCoord(coord[1],90):parseCoord(coord[1],90),
+          compact?compactCoord(coord[2],180):parseCoord(coord[2],180),elevation,last);
+      });
+    }
+    if(!data.validRoute(targets))throw Error("Expected one to five coordinate targets");
+    return {targets,notes};
+  }
   function invalidateImport() {pendingImport=null;$("rnpSave").disabled=true;$("rnpReview").textContent="";}
   $("rnpText").oninput=$("rnpTitle").oninput=invalidateImport;
   $("rnpPreview").onclick=()=>{invalidateImport();attempt(()=>{const title=$("rnpTitle").value.trim();if(!title)throw Error("Enter route title");const {targets,notes}=parseRnp($("rnpText").value);pendingImport={title,targets};$("rnpReview").textContent=targets.map(t=>`${t.sequence} ${t.path} ${t.name} | ${t.lat}, ${t.lon} | ${t.elevation??"ALTITUDE UNKNOWN"}`).concat(notes,"Verify every coordinate and altitude. Plain text cannot preserve underlining or minimum constraints.").join("\n");$("rnpSave").disabled=false;});};
-  $("rnpSave").onclick=()=>attempt(()=>{if(!pendingImport)return;const {title,targets}=pendingImport;if(!confirm("Save experimental route after checking source data?"))return;if(saved[title]&&!confirm("Replace "+title+"?"))return;const glide=readRouteAngle("rnpGlide");targets.forEach(addLibrary);saved[title]=targets;savedAngles[title]=glide;persistAngles();localStorage.setItem("tvSaved",JSON.stringify(saved));$("routeSearch").value="";listSaved();$("savedRoutes").value=title;previewRoute();invalidateImport();});
-  let wake=null;async function keepAwake(){if(state.watchId===null||document.hidden)return;try{if(!wake||wake.released)wake=await navigator.wakeLock.request("screen");$("wakeStatus").textContent="Screen wake lock active"}catch(e){$("wakeStatus").textContent="Wake lock unavailable; check Auto-Lock settings"}}
+  $("rnpSave").onclick=()=>attempt(()=>{if(!pendingImport)return;const {title,targets}=pendingImport;if(!confirm("Save experimental route after checking source data?"))return;if(saved[title])throw Error("A route already has this name. Choose a different title.");const glide=readRouteAngle("rnpGlide");targets.forEach(addLibrary);saved[title]=targets;savedAngles[title]=glide;persistLibraries();$("routeSearch").value="";listSaved();$("savedRoutes").value=title;previewRoute();invalidateImport();});
+  let wake=null, wakePending=false;
+  async function keepAwake(){
+    if(state.watchId===null||document.hidden||wakePending)return;
+    wakePending=true;
+    try{
+      if(!wake||wake.released)wake=await navigator.wakeLock.request("screen");
+      if(state.watchId===null||document.hidden){await wake.release();return;}
+      $("wakeStatus").textContent="Screen wake lock active";
+    }catch(_){$("wakeStatus").textContent="Wake lock unavailable; check Auto-Lock settings";}
+    finally{wakePending=false;}
+  }
   document.addEventListener("visibilitychange",keepAwake);
-  function sequence(old){if(!old||active+1>=route.length||!state.target||!Number.isFinite(state.track))return;const t=state.target, a=distanceAndBearing(old.latitude,old.longitude,t.lat,t.lon),b=distanceAndBearing(state.fix.latitude,state.fix.longitude,t.lat,t.lon);const err=Math.max(old.accuracy,state.fix.accuracy);if(err>30||a.metres>Math.max(180,err*3)||b.metres<=a.metres)return;const diff=Math.abs(((b.bearing-state.track+540)%360)-180);if(diff>100){active++;select()}}
+  function sequence() {
+    const old = sequenceFrom, fix = state.fix;
+    sequenceFrom = fix;
+    if (!old || active + 1 >= route.length || !state.target || !Number.isFinite(state.track)) return;
+    const elapsed = fix.timestamp - old.timestamp;
+    if (elapsed <= 0 || elapsed >= 15000 || Math.max(old.accuracy, fix.accuracy) > 30) return;
+    const target = state.target;
+    const a = distanceAndBearing(old.latitude, old.longitude, target.lat, target.lon);
+    const b = distanceAndBearing(fix.latitude, fix.longitude, target.lat, target.lon);
+    if (a.metres > 180 || b.metres <= a.metres) return;
+    const difference = Math.abs(((b.bearing - state.track + 540) % 360) - 180);
+    if (difference > 100) { active++; select(); }
+  }
   function onPosition(position) {
     const c=position.coords; const old=state.fix;
-    state.fix={latitude:c.latitude,longitude:c.longitude,altitude:c.altitude,altitudeAccuracy:c.altitudeAccuracy,accuracy:c.accuracy,timestamp:position.timestamp || Date.now()};
+    if (!Number.isFinite(c.latitude) || Math.abs(c.latitude)>90 || !Number.isFinite(c.longitude) ||
+        Math.abs(c.longitude)>180 || !Number.isFinite(c.accuracy) || c.accuracy<0 ||
+        !Number.isFinite(position.timestamp) || Date.now()-position.timestamp>=15000 ||
+        position.timestamp>Date.now()+1000 || (old&&position.timestamp<=old.timestamp)) return;
+    state.gpsError=false;
+    state.fix={latitude:c.latitude,longitude:c.longitude,altitude:Number.isFinite(c.altitude)?c.altitude:null,altitudeAccuracy:Number.isFinite(c.altitudeAccuracy)&&c.altitudeAccuracy>=0?c.altitudeAccuracy:null,accuracy:c.accuracy,timestamp:position.timestamp};
     if(!activationFix&&route.length&&c.accuracy<=30&&Date.now()-state.fix.timestamp<15000)captureOrigin();
-    state.speed=Number.isFinite(c.speed)?c.speed:null;state.track=state.speed>=2&&Number.isFinite(c.heading)&&c.accuracy<=30?c.heading:null;
-    if(old&&c.accuracy<=30&&old.accuracy<=30){const d=distanceAndBearing(old.latitude,old.longitude,c.latitude,c.longitude),dt=(state.fix.timestamp-old.timestamp)/1000;if(dt>0&&dt<=20&&d.metres>Math.max(10,old.accuracy+c.accuracy)){if(state.speed===null)state.speed=d.metres/dt;if(state.track===null&&state.speed>=2)state.track=d.bearing;}}
+    state.speed=Number.isFinite(c.speed)&&c.speed>=0?c.speed:null;state.track=state.speed>=2&&Number.isFinite(c.heading)&&c.accuracy<=30?norm360(c.heading):null;
+    if(old&&c.accuracy<=30&&old.accuracy<=30){const d=distanceAndBearing(old.latitude,old.longitude,c.latitude,c.longitude),dt=(state.fix.timestamp-old.timestamp)/1000;if(dt>0&&dt<15&&d.metres>Math.max(10,old.accuracy+c.accuracy)){if(state.speed===null)state.speed=d.metres/dt;if(state.track===null&&state.speed>=2)state.track=d.bearing;}}
     if(route.length&&c.accuracy<=30&&Date.now()-state.fix.timestamp<15000){const last=breadcrumbs.at(-1);if(!last||distanceAndBearing(last.latitude,last.longitude,c.latitude,c.longitude).metres>=Math.max(20,c.accuracy)){breadcrumbs.push({...state.fix});if(breadcrumbs.length>5000)breadcrumbs.shift();}}
-    sequence(old);
+    const priorIndex=active;
+    sequence();
+    recordFix(priorIndex);
     $("gpsStatus").textContent="GPS FIX RECEIVED";
     $("gpsStatus").style.color="var(--green)";
     if (state.target) render();
@@ -258,42 +380,97 @@
     }
   }
 
+  function suppressGps(reason) {
+    state.gpsError = true;
+    sequenceFrom = null;
+    resetEta();
+    $("distance").dataset.confidence="poor";
+    setConfidence("poor",reason);
+    for(const id of ["nextTrack","northPointer","secondaryArrow","pointer","papi"]) $(id).style.visibility="hidden";
+    $("heightDiff").classList.remove("flash");
+    $("gs").textContent="GS — kt";
+    for(const id of ["distance","bearing","gpsAltitude","positionAccuracy","slope","heightDiff","eta"]) $(id).textContent="—";
+    $("etaNote").textContent=reason;
+    if (recording) recording.interrupted = true;
+    syncDialIfOpen();
+  }
   function onGpsError(error) {
+    suppressGps("GPS interrupted");
+    state.fix=null;
     const messages={1:"LOCATION PERMISSION DENIED",2:"POSITION UNAVAILABLE",3:"GPS TIMEOUT"};
     $("gpsStatus").textContent=messages[error.code] || "GPS ERROR";
     $("gpsStatus").style.color="var(--red)";
   }
 
+  let watchGeneration=0;
   $("startGps").addEventListener("click", () => {
     if (!("geolocation" in navigator)) { $("gpsStatus").textContent="GPS NOT SUPPORTED"; return; }
     if (state.watchId !== null) return;
     $("gpsStatus").textContent="ACQUIRING GPS…";
     $("gpsStatus").style.color="var(--amber)";
-    state.watchId=navigator.geolocation.watchPosition(onPosition,onGpsError,{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+    try {
+      const generation=++watchGeneration;
+      state.watchId=navigator.geolocation.watchPosition(
+        pos=>{if(generation===watchGeneration)onPosition(pos);},
+        err=>{if(generation===watchGeneration)onGpsError(err);},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+    } catch (_) { onGpsError({}); return; }
     keepAwake(); $("startGps").disabled=true; $("stopGps").disabled=false;
   });
 
   $("stopGps").addEventListener("click", () => {
+    watchGeneration++;
     if (state.watchId !== null) navigator.geolocation.clearWatch(state.watchId);
-    state.watchId=null; if(wake)wake.release(); $("wakeStatus").textContent="Screen wake lock released"; state.fix=null; $("heightDiff").classList.remove("flash"); $("nextTrack").style.visibility="hidden";$("northPointer").style.visibility=$("secondaryArrow").style.visibility=$("pointer").style.visibility=$("papi").style.visibility="hidden"; $("distance").dataset.confidence="poor"; setConfidence("poor","GPS paused"); $("gs").textContent="GS — kt"; $("startGps").disabled=false; $("stopGps").disabled=true;
+    suppressGps("GPS paused");
+    state.watchId=null; if(wake)wake.release().catch(()=>{}); $("wakeStatus").textContent="Screen wake lock released"; state.fix=null; $("heightDiff").classList.remove("flash"); $("nextTrack").style.visibility="hidden";$("northPointer").style.visibility=$("secondaryArrow").style.visibility=$("pointer").style.visibility=$("papi").style.visibility="hidden"; $("distance").dataset.confidence="poor"; setConfidence("poor","GPS paused"); $("gs").textContent="GS — kt"; $("startGps").disabled=false; $("stopGps").disabled=true;
     $("gpsStatus").textContent="GPS PAUSED"; $("gpsStatus").style.color="var(--muted)";
   });
 
-  try {
-    const saved=JSON.parse(localStorage.getItem("trueVectorTarget") || "null");
-    if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) {
-      state.target=saved;
-      $("targetName").value=saved.name || "";
-      $("latitude").value=saved.lat;
-      $("longitude").value=saved.lon;
-      $("targetElevation").value=saved.elevation ?? "";
-      updateTargetSummary();
+  function settings() {
+    return {angle:Number($("angle").value),flash:Number($("flash").value)};
+  }
+  function readSettings(values = {}) {
+    $("angle").value=clampAngle(values.angle)??3.5;
+    $("flash").value=Number.isFinite(values.flash)&&values.flash>=0?values.flash:400;
+  }
+  function hydrateLibraries(values) {
+    library=values.targets;
+    saved=Object.create(null);
+    savedAngles=Object.create(null);
+    for(const r of values.routes){saved[r.name]=r.targets;savedAngles[r.name]=r.angle;}
+  }
+  const legacyTarget=load("trueVectorTarget",null,data.validTarget);
+  const activeRoute=load("tvRoute",null,r=>r&&Array.isArray(r.route)&&(r.route.length===0||data.validRoute(r.route)));
+  route=activeRoute?.route??(legacyTarget?[legacyTarget]:[]);
+  active=Number.isInteger(activeRoute?.active)&&activeRoute.active>=0&&activeRoute.active<route.length?activeRoute.active:0;
+  routeName=typeof activeRoute?.routeName==="string"?activeRoute.routeName:"";
+  routeAngle=clampAngle(activeRoute?.routeAngle);
+  const legacyRoutes=load("tvSaved",{},r=>r&&typeof r==="object"&&!Array.isArray(r));
+  const legacyAngles=load("tvRouteAngles",{});
+  const legacyTargets=load("tvLibrary",null,Array.isArray);
+  let libraryRevision=null;
+  try { libraryRevision=localStorage.getItem("tvLibrariesH"); } catch (_) { /* load reports the storage error. */ }
+  const snapshot=load("tvLibrariesH",null,v=>{data.validate(v);return v.kind==="backup";});
+  hydrateLibraries(snapshot??{
+    targets:(legacyTargets??[...route,...Object.values(legacyRoutes).filter(data.validRoute).flat()]).filter(data.validTarget),
+    routes:Object.entries(legacyRoutes).filter(([,r])=>data.validRoute(r)).map(([name,targets])=>({name,targets,angle:clampAngle(legacyAngles?.[name])}))
+  });
+  points=load("tvPoints",[],Array.isArray).filter(data.validTarget);
+  readSettings(snapshot?.settings??{angle:load("tv-angle",3.5),flash:load("tv-flash",400)});
+  listLibrary();listSaved();select(false);clearForm();
+  setInterval(()=>{
+    if(state.fix&&!state.gpsError&&!freshFix(state.fix)){
+      suppressGps("Stale GPS fix");
+      $("gpsStatus").textContent="STALE GPS FIX";
+      $("gpsStatus").style.color="var(--red)";
     }
-  } catch (_) { localStorage.removeItem("trueVectorTarget"); }
-
-  try {const r=JSON.parse(localStorage.getItem("tvRoute")||"null");route=r?.route|| (state.target?[state.target]:[]);active=r?.active||0;routeName=r?.routeName||"";routeAngle=clampAngle(r?.routeAngle);savedAngles=Object.assign(Object.create(null),JSON.parse(localStorage.getItem("tvRouteAngles")||"{}"));for(const k of Object.keys(savedAngles))savedAngles[k]=clampAngle(savedAngles[k]);persistAngles();points=JSON.parse(localStorage.getItem("tvPoints")||"[]");saved=Object.assign(Object.create(null),JSON.parse(localStorage.getItem("tvSaved")||"{}"));library=JSON.parse(localStorage.getItem("tvLibrary")||"[]");if(localStorage.getItem("tvLibrary")===null)for(const t of [...route,...Object.values(saved).flat()])addLibrary(t);listLibrary();listSaved();select();clearForm();}catch(e){$("libraryStatus").textContent="Could not restore local data: "+e.message;}
-  setInterval(()=>{if(state.fix&&Date.now()-state.fix.timestamp>=15000){$("distance").dataset.confidence="poor";setConfidence("poor","Stale GPS fix");$("nextTrack").style.visibility="hidden";$("northPointer").style.visibility=$("secondaryArrow").style.visibility=$("pointer").style.visibility=$("papi").style.visibility="hidden";$("heightDiff").classList.remove("flash");$("gs").textContent="GS — kt";$("eta").textContent="--:--";}},1000);
-  for(const id of ["angle","flash"]){const v=localStorage.getItem("tv-"+id);if(v!==null)$(id).value=v;if(id==="angle")$(id).value=clampAngle(Number($(id).value))??3.5;$(id).onchange=()=>{if(id==="angle"){const v=$(id).value.trim()?confirmAngle($(id).value):3.5;$(id).value=v??clampAngle(Number(localStorage.getItem("tv-angle")??3.5))??3.5;}localStorage.setItem("tv-"+id,$(id).value);if(state.fix)render()}}
+  },1000);
+  for(const id of ["angle","flash"]) $(id).onchange=()=>attempt(()=>{
+    const previous=load("tvLibrariesH",null)?.settings??{angle:3.5,flash:400};
+    if(id==="angle") $(id).value=($(id).value.trim()?confirmAngle($(id).value):3.5)??previous.angle;
+    else if(!$(id).value.trim()||!Number.isFinite(Number($(id).value))||Number($(id).value)<0) $(id).value=previous.flash;
+    persistLibraries();
+    if(state.fix)render();
+  });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
   }
@@ -303,19 +480,21 @@
   function drawOverview(){
     if(viewPanel.hidden)return;
     $("mapBack").disabled=$("back").disabled;$("mapFwd").disabled=$("next").disabled;
-    const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(3,window.devicePixelRatio||1);
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(w<60||h<160)return;
+    const dpr=Math.min(3,window.devicePixelRatio||1);
     if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
-    const c=canvas.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+    const c=canvas.getContext("2d"); if(!c)return; c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
     const text=(s,x,y,color="#dce7ef",size=12,align="left")=>{c.font=`${size}px system-ui,sans-serif`;c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y);};
     const line=(a,b,color,width=1,dash=[])=>{c.beginPath();c.setLineDash(dash);c.strokeStyle=color;c.lineWidth=width;c.moveTo(...a);c.lineTo(...b);c.stroke();c.setLineDash([]);};
     text("ROUTE OVERVIEW · NORTH UP",16,30,"#dce7ef",14);
     const dest=route.at(-1);
     if(!dest){text("No active route or target",w/2,h/2,"#dce7ef",16,"center");return;}
     text((routeName||nameOf(dest)).slice(0,40),16,52,"#9cabb6",13);
-    const fix=state.fix, fresh=fix&&Date.now()-fix.timestamp<15000;
+    const fix=state.fix, fresh=freshFix(fix);
     const datum=Number.isFinite(dest.elevation)?dest.elevation:null;
     const exaggeration=4;
-    function point(lat,lon,alt){const q=distanceAndBearing(dest.lat,dest.lon,lat,lon),r=q.bearing*Math.PI/180;return {e:q.metres*Math.sin(r),n:q.metres*Math.cos(r),z:datum!==null&&Number.isFinite(alt)?(alt-datum)/FT_PER_METRE*exaggeration:null};}
+    const point=(lat,lon,alt)=>mapPoint(dest,lat,lon,alt,exaggeration);
     const pts=route.map(t=>point(t.lat,t.lon,t.elevation));
     const phone=fix&&Number.isFinite(fix.latitude)&&Number.isFinite(fix.longitude)?point(fix.latitude,fix.longitude,Number.isFinite(fix.altitude)?fix.altitude*FT_PER_METRE:null):null;
     const cx=w/2,cy=h*.59;
@@ -324,14 +503,14 @@
     let scale=(w-28)/(8*NM_METRES);
     const fit=close?[...pts.slice(active),phone]:routeName?pts:phone?[...pts,phone]:pts;
     for(const p of fit){for(const z of [0,p.z??0]){const y=p.n*.55+z;scale=Math.min(scale,(w/2-24)/Math.max(1,Math.abs(p.e)),Math.max(1,y>=0?cy-top-16:bottom-cy-16)/Math.max(1,Math.abs(y)));}}
-    scale=Math.max(Number.MIN_VALUE,scale);
+    scale=Math.max(1e-9,scale);
     const radius=Math.max(10*NM_METRES,...pts.map(p=>Math.hypot(p.e,p.n)),Math.hypot(w/2,Math.max(cy-top,bottom-cy)/.55)/scale);
     const step=([2,4,10,20,50,100,200,500,1000].find(n=>n*NM_METRES*scale>=35)||2000)*NM_METRES;
     const project=(p,ground=false)=>[cx+p.e*scale,cy-(p.n*.55+(ground?0:p.z??0))*scale];
     const inside=p=>{const a=project(p);return a[0]>=left&&a[0]<=right&&a[1]>=top&&a[1]<=bottom&&Math.hypot(p.e,p.n)<=radius;};
     const clipped=p=>{const a=project(p,true),dx=a[0]-cx,dy=a[1]-cy;const k=Math.min(1,radius/Math.max(1,Math.hypot(p.e,p.n)),dx>0?(right-cx)/dx:dx<0?(left-cx)/dx:Infinity,dy>0?(bottom-cy)/dy:dy<0?(top-cy)/dy:Infinity);return {e:p.e*k,n:p.n*k,z:null};};
     c.save();c.beginPath();c.rect(0,top,w,Math.max(0,bottom-top));c.clip();
-    for(let r=step;r<=radius+.01;r+=step){c.beginPath();c.ellipse(cx,cy,r*scale,r*scale*.55,0,0,Math.PI*2);c.strokeStyle="#40505e";c.lineWidth=1;c.stroke();text(`${r/NM_METRES} NM`,cx+5,cy-r*scale*.55+12,"#9cabb6",10);}
+    for(let r=step;r<=Math.min(radius+.01,step*24);r+=step){c.beginPath();c.ellipse(cx,cy,r*scale,r*scale*.55,0,0,Math.PI*2);c.strokeStyle="#40505e";c.lineWidth=1;c.stroke();text(`${r/NM_METRES} NM`,cx+5,cy-r*scale*.55+12,"#9cabb6",10);}
     line([cx,top],[cx,bottom],"#40505e",1,[3,5]);line([0,cy],[w,cy],"#40505e",1,[3,5]);
     text("N",cx,top+12,"white",12,"center");text("S",cx,bottom-4,"#9cabb6",11,"center");text("W",5,cy-5,"#9cabb6",11);text("E",w-5,cy-5,"#9cabb6",11,"right");
     for(const f of breadcrumbs){const p=point(f.latitude,f.longitude,Number.isFinite(f.altitude)?f.altitude*FT_PER_METRE:null);if(inside(p)){c.beginPath();c.arc(...project(p),2,0,Math.PI*2);c.fillStyle="#b69a38";c.fill();}}
@@ -341,7 +520,7 @@
     function edge(p,color){const a=project(clipped(p),true),dx=a[0]-cx,dy=a[1]-cy,ang=Math.atan2(dy,dx);c.beginPath();c.moveTo(a[0]+7*Math.cos(ang),a[1]+7*Math.sin(ang));for(const k of [-1,1])c.lineTo(a[0]-7*Math.cos(ang)+k*5*Math.sin(ang),a[1]-7*Math.sin(ang)-k*5*Math.cos(ang));c.closePath();c.fillStyle=color;c.fill();return a;}
     function marker(p,color,own=false){if(!inside(p))return edge(p,color);const a=project(p),g=project(p,true);if(p.z!==null)line(g,a,color,1,[3,3]);c.beginPath();if(own){c.moveTo(a[0],a[1]-7);c.lineTo(a[0]+7,a[1]);c.lineTo(a[0],a[1]+7);c.lineTo(a[0]-7,a[1]);c.closePath();}else c.arc(...a,5,0,Math.PI*2);c.fillStyle=color;c.fill();return a;}
     pts.forEach((p,i)=>{const color=i===active?"#ffffff":i===pts.length-1?"#75cbe8":"#a9bac6";const a=marker(p,color);text(String(i+1),a[0]+7,a[1]-6,color,11);});
-    if(phone){const color=fresh?"#ffdb55":"#f07878",a=marker(phone,color,true);if(!inside(phone)){const label=`YOU ${(Math.hypot(phone.e,phone.n)/NM_METRES).toFixed(1)} NM${fresh?"":" STALE"}`;text(label,Math.max(75,Math.min(w-75,a[0])),Math.max(top+25,Math.min(bottom-12,a[1]+(a[1]<cy?18:-12))),color,12,"center");}else text("YOU",a[0]+9,a[1]-8,color,11);}
+    if(phone){const color=fresh?"#ffdb55":"#f07878",a=marker(phone,color,true);if(!inside(phone)){const label=`YOU ${(Math.hypot(phone.e,phone.n)/NM_METRES).toFixed(1)} NM${fresh?"":" STALE"}`;text(label,Math.max(75,Math.min(w-75,a[0])),Math.max(top+25,Math.min(bottom-12,a[1]+(a[1]<cy?18:-12))),color,12,"center");}else text(fresh?"YOU":"YOU STALE",a[0]+9,a[1]-8,color,11);}
     c.restore();
     pts.forEach((p,i)=>text(`${i+1} ${nameOf(route[i]).slice(0,22)} · ${route[i].elevation??"?"} ft`,16,68+i*15,i===active?"white":"#a9bac6",11));
     text(`Range ${close?"4 NM close-in nominal":((w-28)/scale/NM_METRES/2).toFixed(1)+" NM half-width"} · Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-130,"#9cabb6",11);
@@ -365,10 +544,10 @@
   // Separate experimental dial; no radio navigation signals are received.
   const dialPage=$("dialPage"), dialCanvas=$("dialCanvas");
   let dialTimer=null;
-  function drawDial(){
+  function deviations(){
     const t=state.target, f=state.fix, prev=route[active-1], final=active===route.length-1;
-    const color=final?"#ff5555":"#d6b43e", rad=Math.PI/180;
-    const fresh=!!(f&&Date.now()-f.timestamp<15000);
+    const rad=Math.PI/180;
+    const fresh=freshFix(f);
     const good=fresh&&Number.isFinite(f.accuracy)&&f.accuracy<=30;
     const q=fresh&&t?distanceAndBearing(f.latitude,f.longitude,t.lat,t.lon):null;
     const origin=prev||activationFix;
@@ -381,6 +560,12 @@
     const fp=profile(f,t,prev,final);
     if(fp)vertical=fp.deviation/(final?0.7:100);
     const verticalGood=!!fp&&!fp.low;
+    return {t,f,final,fresh,good,q,lateral,vertical,course,fp,verticalGood};
+  }
+  function syncDialIfOpen(){if(!$("dialPage").hidden)drawDial();}
+  function drawDial(){
+    const {t,f,final,fresh,good,q,lateral,vertical,course,fp,verticalGood}=deviations();
+    const color=final?"#ff5555":"#d6b43e", rad=Math.PI/180;
     $("dialCourse").textContent=course===null?"Course unavailable":String(Math.round(course)%360).padStart(3,"0")+"°T";
     $("dialTarget").textContent=t?nameOf(t):"—";$("dialDistance").textContent=q?fmt(q.metres/NM_METRES)+" NM":"—";
     $("dialHeight").textContent=fresh&&Number.isFinite(f.altitude)&&t&&Number.isFinite(t.elevation)?Math.round(t.elevation-f.altitude*FT_PER_METRE)+" ft":"—";
@@ -393,7 +578,7 @@
     $("dialVS").textContent=Number.isFinite(fpm)?((Math.round(fpm/10)*10>0?"+":"")+String(Math.round(fpm/10)*10)+" fpm"):"—";
     $("dialBack").disabled=$("back").disabled;$("dialFwd").disabled=$("next").disabled;
     $("dialFlags").textContent=[!good?"GPS unavailable / low confidence":null,lateral===null?"LOC: course or fresh fix unavailable":Math.abs(lateral)>1?"LOC off scale":null,vertical===null?"GS: profile or fresh altitude unavailable":fp.low?"GS low confidence":Math.abs(vertical)>1?"GS off scale":null].filter(Boolean).join(" · ")||"Experimental deviation · not radio ILS";
-    const w=dialCanvas.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1);dialCanvas.width=dialCanvas.height=Math.round(w*dpr);const c=dialCanvas.getContext("2d");c.scale(w*dpr/400,w*dpr/400);
+    const w=dialCanvas.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1);dialCanvas.width=dialCanvas.height=Math.round(w*dpr);const c=dialCanvas.getContext("2d");if(!c)return;c.scale(w*dpr/400,w*dpr/400);
     const line=(x,y,a,b,col,width=2)=>{c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=col;c.lineWidth=width;c.stroke();};
     const circle=(x,y,r,col,fill=true)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(fill){c.fillStyle=col;c.fill();}else{c.strokeStyle=col;c.lineWidth=2;c.stroke();}};
     const text=(s,x,y,col,size=14,bold=false)=>{c.fillStyle=col;c.font=`${bold?"bold ":""}${size}px system-ui`;c.textAlign="center";c.textBaseline="middle";c.fillText(s,x,y);};
@@ -429,5 +614,246 @@
   $("mapDial").onclick=()=>$("openDial").click();
   $("dialMap").onclick=()=>{ $("closeDial").click(); showView(); clearTimeout(latchTimer); latched=true; viewPanel.classList.add("latched"); $("mapNav").hidden=false; $("mapLegs").hidden=false; };
   $("mapBack").onclick=()=>$("back").click(); $("mapFwd").onclick=()=>$("next").click();
+  function librarySnapshot() {
+    return {
+      schema:data.schema, version:data.version, kind:"backup", targets:library,
+      routes:Object.entries(saved).map(([name,targets])=>({name,targets,angle:savedAngles[name]??null})),
+      settings:settings()
+    };
+  }
+  function writeLibraries(value) {
+    let current;
+    try { current=localStorage.getItem("tvLibrariesH"); }
+    catch (_) { throw Error("Browser storage is unavailable."); }
+    if(current!==libraryRevision) throw Error("Another tab changed the library. Export any unsaved work before reloading.");
+    const next=JSON.stringify(value);
+    if(!store("tvLibrariesH",next))return false;
+    libraryRevision=next;
+    return true;
+  }
+  function persistLibraries() {
+    if (!writeLibraries(librarySnapshot())) throw Error("Changes are in memory only. Download a backup now.");
+  }
+  function fileOutput(name, content, mime, sharing, status) {
+    const blob = new Blob([content], {type:mime});
+    const download = () => {
+      const url=URL.createObjectURL(blob), link=document.createElement("a");
+      link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      $(status).textContent="Download requested.";
+    };
+    if (!sharing) return download();
+    try {
+      const files=[new File([blob],name,{type:mime})];
+      if (navigator.canShare?.({files})) {
+        navigator.share({files}).then(()=>{$(status).textContent="Share completed.";}).catch(error=>{
+          $(status).textContent=error.name==="AbortError"?"Share cancelled.":"Sharing failed. Use Download to save the file.";
+        });
+        return;
+      }
+    } catch (_) { /* Use the browser download when native sharing is unavailable. */ }
+    download();
+    $(status).textContent="File sharing unavailable for this format. Download requested.";
+  }
+
+  function libraryOutput(sharing) {
+    const snapshot=librarySnapshot(), scope=$("exportScope").value, format=$("libraryFormat").value;
+    const exportData={...snapshot,kind:scope==="backup"?"backup":scope.startsWith("target")?"targets":"routes"};
+    if(scope!=="backup") {
+      delete exportData.settings;
+      exportData.targets=scope==="target"?[library[chosen()]]:scope==="targets"?library:[];
+      exportData.routes=scope==="route"?snapshot.routes.filter(r=>r.name===$("savedRoutes").value):scope==="routes"?snapshot.routes:[];
+      if(scope==="route"&&!exportData.routes.length) throw Error("Choose a saved route first");
+    }
+    let content,mime,extension=format;
+    if(format==="csv"){
+      if(scope==="backup") throw Error("Use JSON for the settings backup.");
+      content=data.libraryCsv(exportData);mime="text/csv";
+    } else if(format==="rnp"){
+      if(scope!=="route") throw Error("Choose Selected route for RNP-style text.");
+      content=exportData.routes[0].targets.map((t,i)=>[
+        String(i+1).padStart(3,"0"),t.path??(i?"TF":"IF"),t.name.replace(/[\t\r\n]/g," "),
+        t.lat,t.lon,t.elevation??""
+      ].join("\t")).join("\n");
+      mime="text/plain";extension="txt";
+    } else {content=JSON.stringify(exportData,null,2);mime="application/json";}
+    fileOutput("true-vector-"+scope+"."+extension,content,mime,sharing,"transferStatus");
+  }
+  $("downloadLibrary").onclick=()=>attempt(()=>libraryOutput(false));
+  $("shareLibrary").onclick=()=>attempt(()=>libraryOutput(true));
+
+  let filePreview=null, previewRequest=0;
+  function previewFile(incoming) {
+    const existing=librarySnapshot(), merged=data.merge(existing,incoming);
+    filePreview={incoming,original:JSON.stringify(existing)};
+    $("fileReview").textContent=[
+      ...merged.changes,
+      ...incoming.targets.map(t=>`Target ${nameOf(t)} | ${t.lat}, ${t.lon} | ${t.elevation??"unknown"} ft`),
+      ...incoming.routes.flatMap(r=>[`Route ${r.name} | angle ${r.angle??"default"}`,
+        ...r.targets.map((t,i)=>`${i+1}. ${nameOf(t)} | ${t.lat}, ${t.lon} | ${t.elevation??"unknown"} ft`)]),
+      incoming.kind==="backup"?`Apply settings: angle ${incoming.settings.angle}°, flash threshold ${incoming.settings.flash} ft`:""
+    ].filter(Boolean).join("\n")||"File contains no records.";
+    $("commitImport").disabled=false;
+  }
+  $("libraryFile").onchange=async event=>{
+    const request=++previewRequest, file=event.target.files[0];
+    event.target.value="";
+    filePreview=null;$("commitImport").disabled=true;$("fileReview").textContent="";
+    if(!file)return;
+    try {
+      if(file.size>5*1024*1024) throw Error("Import exceeds 5 MB.");
+      const body=await file.text();
+      if(request!==previewRequest)return;
+      previewFile(/\.csv$/i.test(file.name)?data.parseLibraryCsv(body):data.validate(JSON.parse(body.replace(/^\uFEFF/,""))));
+      $("transferStatus").textContent="Review the proposed additions and any settings change.";
+    } catch(error) {
+      if(request===previewRequest) $("transferStatus").textContent=error.message;
+    }
+  };
+  $("commitImport").onclick=()=>attempt(()=>{
+    if(!filePreview)return;
+    const existing=librarySnapshot(), {incoming,original}=filePreview;
+    if(original!==JSON.stringify(existing)){
+      previewFile(incoming);$("transferStatus").textContent="Local data changed. Review the updated preview before applying.";
+      return;
+    }
+    const merged=data.merge(existing,incoming);
+    const next={...existing,targets:merged.targets,routes:merged.routes,settings:incoming.kind==="backup"?incoming.settings:existing.settings};
+    if(!writeLibraries(next)) throw Error("Import could not be saved. Existing data is intact.");
+    hydrateLibraries(next);readSettings(next.settings);listLibrary();listSaved();clearForm();closeEditor();
+    filePreview=null;$("commitImport").disabled=true;$("fileReview").textContent="";
+    $("transferStatus").textContent="Import saved.";
+    if(state.fix)render();
+  });
+
+  const trackIndexKey="tvTrackIndexH";
+  const maxSamples=18000, chunkSize=60;
+  let recording=null;
+  const trackMeta=()=>load(trackIndexKey,[],Array.isArray).filter(item=>item&&typeof item.id==="string"&&typeof item.name==="string");
+  const chunkKey=(id,index)=>"tvTrackH:"+id+":"+index;
+  function updateTrackMeta(meta, replace) {
+    const list=trackMeta();
+    const index=list.findIndex(t=>t.id===meta.id);
+    if(index<0)list.push(meta);
+    else if(replace)list[index]=meta;
+    return store(trackIndexKey,JSON.stringify(list));
+  }
+  function updateTrackUI() {
+    $("startTrack").disabled=!!recording;$("stopTrack").disabled=!recording;
+    for(const id of ["mainRecording","mapRecording","dialRecording"]){
+      $(id).hidden=!recording;$(id).textContent=recording?"● REC":"";
+    }
+    const wanted=$("trackList").value;
+    $("trackList").replaceChildren(new Option("Choose a track",""),...trackMeta().map(t=>
+      new Option(t.name+(t.endedAt?"":t.id===recording?.meta.id?" · recording":" · interrupted"),t.id)));
+    $("trackList").value=wanted;
+  }
+  function endRecording(reason) {
+    if(!recording)return;
+    const meta={...recording.meta,endedAt:Date.now(),reason};
+    recording=null;
+    const saved=updateTrackMeta(meta,true);
+    updateTrackUI();
+    $("trackStatus").textContent=reason+(saved?"":" Track remains marked interrupted. Previously saved samples can be exported.");
+  }
+  $("startTrack").onclick=()=>attempt(()=>{
+    const name=$("trackName").value.trim();
+    if(!name)throw Error("Enter a recording name.");
+    if(trackMeta().length>=100)throw Error("Export and delete an older track before starting another.");
+    const startedAt=Date.now(),id=globalThis.crypto?.randomUUID?.()??startedAt.toString(36)+"-"+Math.random().toString(36).slice(2);
+    const meta={id,name,version:data.version,startedAt,intended:data.copy({name:routeName,targets:route,angle:routeAngle,settings:settings()})};
+    if(!updateTrackMeta(meta,false))throw Error("Could not start recording. Browser storage is unavailable or full.");
+    recording={meta,count:0,last:null,chunk:[],interrupted:false};
+    updateTrackUI();$("trackList").value=id;
+    $("trackStatus").textContent="Recording when fresh GPS fixes arrive.";
+  });
+  $("stopTrack").onclick=()=>endRecording("Recording stopped.");
+  function recordFix(priorIndex) {
+    if(!recording)return;
+    const f=state.fix;
+    if(recording.last!==null){
+      const elapsed=f.timestamp-recording.last;
+      if(elapsed<=0||(elapsed<1000&&priorIndex===active&&!recording.interrupted))return;
+      if(elapsed>=15000)recording.interrupted=true;
+    }
+    const {t,final,good,q,lateral,vertical,course,fp}=deviations();
+    const reasons=[];
+    if(!good)reasons.push("Horizontal GPS accuracy exceeds 30 m");
+    if(!t)reasons.push("No active target");
+    if(lateral===null)reasons.push("LOC: course or leg origin unavailable");
+    else if(Math.abs(lateral)>1)reasons.push("LOC: off scale");
+    if(vertical===null) {
+      const previous=route[active-1];
+      if(!t) reasons.push("PAPI/GS: no active target");
+      else if(!Number.isFinite(f.altitude)) reasons.push("PAPI/GS: phone altitude unavailable");
+      else if(!Number.isFinite(t.elevation)) reasons.push("PAPI/GS: active elevation unavailable");
+      else if(previous&&!Number.isFinite(previous.elevation)) reasons.push("PAPI/GS: previous elevation unavailable");
+      else reasons.push("PAPI/GS: leg too short or fix at or beyond final profile anchor");
+    } else {
+      if(fp.low)reasons.push("PAPI/GS: combined accuracy exceeds 30 m or vertical accuracy unavailable");
+      if(Math.abs(vertical)>1)reasons.push("GS: off scale");
+    }
+    if(!Number.isFinite(state.track))reasons.push("Track unavailable");
+    if(recording.interrupted)reasons.push("GPS interrupted since preceding sample");
+    const sample={...f,speed:state.speed,track:state.track,activeIndex:t?active:null,
+      activeWaypoint:t?nameOf(t):null,activeTarget:t??null,routeName,final:t?final:null,
+      progression:priorIndex===active?null:{from:priorIndex,to:active},
+      distanceMetres:q?.metres??null,bearing:q?.bearing??null,course,
+      locScale:lateral,gsScale:vertical,profile:fp,reasons,gap:recording.interrupted};
+    const index=Math.floor(recording.count/chunkSize);
+    const chunk=recording.count%chunkSize===0?[sample]:[...recording.chunk,sample];
+    if(!store(chunkKey(recording.meta.id,index),JSON.stringify(chunk))){
+      endRecording("Recording stopped because storage is full or unavailable.");return;
+    }
+    recording.chunk=chunk;recording.last=f.timestamp;recording.count++;recording.interrupted=false;
+    if(recording.count>=maxSamples)endRecording("Recording reached its sample limit.");
+  }
+  function selectedTrack() {
+    const meta=trackMeta().find(t=>t.id===$("trackList").value);
+    if(!meta)throw Error("Choose a saved track.");
+    return meta;
+  }
+  $("saveTrackName").onclick=()=>attempt(()=>{
+    const meta=selectedTrack(),name=$("renameTrack").value.trim();
+    if(!name)throw Error("Enter a new name.");
+    const renamed={...meta,name};
+    if(!updateTrackMeta(renamed,true))throw Error("Could not rename track.");
+    if(recording?.meta.id===meta.id)recording.meta=renamed;
+    updateTrackUI();$("renameTrack").value="";
+  });
+  $("deleteTrack").onclick=()=>attempt(()=>{
+    const meta=selectedTrack();
+    if(meta.id===recording?.meta.id)throw Error("Stop recording before deleting this track.");
+    if(!confirm("Delete recorded track "+meta.name+"?"))return;
+    for(let index=0;index<maxSamples/chunkSize;index++){
+      if(!store(chunkKey(meta.id,index),null))throw Error("Could not remove all track data.");
+    }
+    if(!store(trackIndexKey,JSON.stringify(trackMeta().filter(t=>t.id!==meta.id))))throw Error("Could not update track list.");
+    updateTrackUI();
+  });
+  function trackOutput(sharing) {
+    const meta=selectedTrack(),samples=[];
+    for(let index=0;index<maxSamples/chunkSize;index++){
+      const chunk=load(chunkKey(meta.id,index),null,Array.isArray);
+      if(!chunk)break;
+      samples.push(...chunk);
+    }
+    const track={...meta,status:meta.endedAt?"ended":recording?.meta.id===meta.id?"recording":"interrupted",
+      altitudeReference:"Browser GPS metres above WGS84 ellipsoid when available. Intended elevations in entered feet AMSL. No conversion.",samples};
+    const format=$("trackFormat").value;
+    let body,mime;
+    if(format==="kml"){body=data.trackKml(track);mime="application/vnd.google-earth.kml+xml";}
+    else if(format==="csv"){
+      const columns=["latitude","longitude","altitude","accuracy","altitudeAccuracy","speed","track","activeIndex","activeWaypoint","routeName",
+        "distanceMetres","bearing","course","locScale","gsScale"];
+      body=data.csv([["version","time_utc",...columns,"profile_angle_deg","reference_ft","delta_ft","reasons"],
+        ...samples.map(s=>[meta.version,data.iso(s.timestamp),...columns.map(key=>s[key]),s.profile?.angle,s.profile?.reference,s.profile?.delta,s.reasons.join("; ")])]);
+      mime="text/csv";
+    } else {body=JSON.stringify(track,null,2);mime="application/json";}
+    fileOutput("true-vector-track-"+meta.id+"."+format,body,mime,sharing,"trackStatus");
+  }
+  $("downloadTrack").onclick=()=>attempt(()=>trackOutput(false));
+  $("shareTrack").onclick=()=>attempt(()=>trackOutput(true));
+  updateTrackUI();
   $("installHint").textContent = location.protocol === "file:" ? "For GPS and offline installation, publish on HTTPS (e.g. GitHub Pages)." : "Tip: use your browser menu → Add to Home Screen / Install.";
 })();
