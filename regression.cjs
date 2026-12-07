@@ -44,7 +44,7 @@ test("KML encodes timestamps, XML names, gap segments and altitude modes",()=>{
 
 // Expose functions from the shipped script in an isolated DOM stub.
 const code=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
-const source=code.replace(/\}\)\(\);\s*$/,"globalThis.testApi={distanceAndBearing,destinationWhites,profile,deviations,mapPoint,parseRnp,state,onPosition,onGpsError,setRoute:(r,i=0)=>{route=r;active=i;select(false);},active:()=>active};})();");
+const source=code.replace(/\}\)\(\);\s*$/,"globalThis.testApi={distanceAndBearing,destinationWhites,profile,deviations,mapPoint,profileHint,parseRnp,state,onPosition,onGpsError,setRoute:(r,i=0)=>{route=r;active=i;select(false);},active:()=>active};})();");
 const elements=new Map();
 const element=id=>{
   if(!elements.has(id))elements.set(id,{value:id==="angle"?"3.5":"",hidden:true,dataset:{},style:{},classList:{add(){},remove(){},toggle(){}},
@@ -103,6 +103,23 @@ test("Sequencing advances on a fresh close pass and holds across an interrupted 
   api.setRoute(points);send(-.0003);api.onGpsError({code:2});send(.0006);assert.equal(api.active(),0);
   assert.equal(api.deviations().fresh,true);
   api.onGpsError({code:3});assert.equal(api.deviations().vertical,null);
+});
+test("Sequencing detects a waypoint crossed between fixes and holds for a distant turn",()=>{
+  const points=[{name:"WP",lat:0,lon:0,elevation:100},{name:"End",lat:0,lon:.1,elevation:0}];
+  const send=(latitude,longitude,heading=90)=>api.onPosition({coords:{latitude,longitude,altitude:50,
+    altitudeAccuracy:3,accuracy:4,speed:30,heading},timestamp:now+=1000});
+  api.setRoute(points);send(0,-.002);send(0,.002);assert.equal(api.active(),1);
+  api.setRoute(points);send(.003,-.002);send(.003,.002);assert.equal(api.active(),0);
+  api.setRoute(points);send(0,-.002);send(0,.002,270);assert.equal(api.active(),0);
+  send(0,.003);assert.equal(api.active(),1);
+  api.onGpsError({code:3});
+});
+test("Profile hint refreshes every 2.5 seconds and clears on low confidence",()=>{
+  api.profileHint(null);
+  assert.equal(api.profileHint({reference:952},0),"Try 950 ft");
+  assert.equal(api.profileHint({reference:881},2499),"Try 950 ft");
+  assert.equal(api.profileHint({reference:881},2500),"Try 880 ft");
+  assert.equal(api.profileHint({reference:870,low:true},2501),"");
 });
 test("RNP-style round trip and explicit unsupported or unknown inputs",()=>{
   const parsed=api.parseRnp("001\tIF\tSTART\t51.123456789\t-1\t\n002\tTF\tEND\t51.2\t-1.2\t-5\n003\tHM\tMISSED");

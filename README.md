@@ -1,13 +1,16 @@
-# True Vector v4.1b BETA
+# True Vector v4.2a BETA
 
-This experimental ground-test release adds four ILS / GS display changes.
+This experimental ground-test release improves automatic waypoint handoff and the MAIN and ILS / GS displays.
 
-- Below Height Difference, GPS ALTITUDE shows the phone altitude in feet. The readout displays a dash when GPS altitude is missing or the fix is stale.
-- Dotted bars show the full deviation magnitude and the direction of the displayed needle, in the same colour as the bar. LOC and final GS use degrees. Intermediate vertical deviation uses feet.
-- Groundspeed is shown as **SOG … kt**.
-- The top-right pointer group mirrors MAIN, including the north pointer, active-target arrow and the following-target indication when available.
+- **Waypoint handoff** checks whether two recent fixes passed within 180 m of the active waypoint, including a pass between fixes. It retains recent closest-approach evidence for up to 15 seconds so a delayed track direction can still confirm the handoff. It also checks that the waypoint is behind, the distance is growing from the closest approach and the motion exceeds reported horizontal uncertainty. Manual Back and Fwd remain available.
+- **ILS / GS** has larger, MAIN-style pointers, bigger dotted-bar labels and slightly larger GPS altitude and distance readouts.
+- **PAPI reference** shows an experimental “Try 950 ft” style value on both screens, rounded to the nearest 10 ft and refreshed about every 2.5 seconds when the existing profile is available and GPS confidence is adequate. The value comes from the same profile as the lights and can rise on a climbing leg.
+- **GPS VSI** is a small dial at the upper left of the rose with a lightly smoothed GPS vertical-speed estimate and a numeric feet-per-minute readout. The dial scale is ±1,000 fpm and the numeric value can exceed the scale. The reading clears after GPS interruption or when usable altitude data runs out.
+- **MAIN targets** use yellow for intermediate waypoints and red for the destination.
 
-All 13 automated tests passed, including Chromium checks for the GPS altitude, SOG, mirrored arrow and dotted-bar readouts. Physical iPhone and Windows devices were outside this test run. The [v4.0h source review and deployment instructions](RELEASE-NOTES.md) remain included.
+All 15 automated tests passed, including two Chromium scenarios. Aircraft and physical iPhone testing were outside this run. GPS-derived indications remain experimental. Browser altitude uses the WGS84 ellipsoid and can differ from the stored waypoint elevation datum. Use this release for ground testing only.
+
+For GitHub Pages, extract the ZIP and upload the seven web app files to the folder containing your existing index.html. The included [v4.0h source review](RELEASE-NOTES.md) describes the earlier library and recording changes.
 
 ## Previous versions
 

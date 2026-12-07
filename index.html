@@ -13,7 +13,7 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand">TRUE VECTOR <span class="version">V4.1b · BETA</span></div>
+      <div class="brand">TRUE VECTOR <span class="version">V4.2a · BETA</span></div>
       <span class="recording-mark" id="mainRecording" hidden></span><div class="status" id="gpsStatus" role="status" aria-live="polite">GPS NOT STARTED</div>
     </header>      <div class="form-actions gps-actions">
         <button type="button" id="startGps" class="primary">Start GPS</button>
@@ -31,6 +31,13 @@
       <div class="dial-info"><div>ACTIVE TARGET<strong id="dialTarget">—</strong></div><div>DISTANCE<strong id="dialDistance">—</strong></div><div>HEIGHT DIFFERENCE<strong id="dialHeight">—</strong><small class="dial-gps-heights">GPS ALTITUDE <span id="dialGpsAltitude">—</span></small></div></div>
       <div id="dialCourse" aria-label="Selected true track">—</div><div class="dial-rose">
         <canvas id="dialCanvas" role="img" aria-label="Simulated route deviation dial"></canvas>
+        <div class="gps-vsi" id="gpsVsi" role="img" aria-label="GPS vertical speed unavailable">
+          <div class="vsi-face">
+            <span class="vsi-zero">0</span><span class="vsi-down">−1</span><span class="vsi-up">+1</span>
+            <span class="vsi-needle" id="vsiNeedle"></span>
+          </div>
+          <span>GPS VSI</span><strong id="vsiValue">—</strong>
+        </div>
         <div class="dial-pointers" aria-label="GPS track-relative pointers">
           <span id="dialNorthPointer" class="north-pointer" aria-label="North relative to GPS track">↑<small>N</small></span>
           <span id="dialPointer" class="target-pointer" aria-label="Track relative direction">↑</span>

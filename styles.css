@@ -103,10 +103,26 @@ input[type=password],select{width:100%;min-height:44px;background:#0e171e;color:
 .transfer-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
 
 
-.dial-gps-heights { display: block; margin-top: 4px; font-size: 11px; line-height: 1.3; }
+.dial-gps-heights { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; }
 .dial-rose { position: relative; width: 100%; max-width: min(480px, 52dvh); margin-inline: auto; }
 .dial-pointers { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: .3rem; pointer-events: none; }
-.dial-pointers .target-pointer { margin: 0; font-size: clamp(23px, 8vw, 36px); }
-.dial-pointers .following-pointer { font-size: clamp(14px, 5vw, 21px); }
-.dial-pointers .north-pointer { font-size: 14px; }
-#dialNextTrack { color: var(--accent); font-size: 10px; }
+.dial-pointers .target-pointer { margin: 0; font-size: clamp(33px, 12vw, 54px); }
+.dial-pointers .following-pointer { font-size: clamp(20px, 7vw, 28px); }
+.dial-pointers .north-pointer { font-size: 18px; }
+#dialNextTrack { color: white; font-size: 11px; white-space: nowrap; }
+
+
+#dialDistance { font-size: 26px; }
+.dial-pointers .north-pointer { display: inline-flex; flex-direction: column; color: #a9bac6; line-height: 1; }
+.dial-pointers .north-pointer small { font-size: 9px; }
+.intermediate-leg { color: #d6b43e; }
+.destination-leg { color: #ff5555; }
+.profile-hint { position: absolute; right: 0; top: 100%; margin-top: 3px; color: #dce7ef; white-space: nowrap; font-size: 11px; }
+.gps-vsi { position: absolute; top: 0; left: 0; display: grid; justify-items: center; font-size: 10px; color: #a9bac6; pointer-events: none; }
+.vsi-face { position: relative; width: clamp(45px, 15vw, 62px); aspect-ratio: 1; border: 1px solid #89939c; border-radius: 50%; background: #080f16; color: #dce7ef; }
+.vsi-zero, .vsi-down, .vsi-up { position: absolute; font-size: 8px; line-height: 1; }
+.vsi-zero { top: 6%; left: 50%; transform: translateX(-50%); }
+.vsi-down { bottom: 20%; left: 9%; }
+.vsi-up { bottom: 20%; right: 9%; }
+.vsi-needle { position: absolute; left: calc(50% - 1px); top: 22%; width: 2px; height: 28%; background: #fff; transform-origin: 50% 100%; visibility: hidden; }
+#vsiValue { color: #dce7ef; white-space: nowrap; }
