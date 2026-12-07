@@ -28,6 +28,8 @@ test("Chromium migration, navigation, recording, exports and offline reload", as
     await id("savedRoutes").selectOption("Practice");
     await id("recall").click();
     assert.match(await id("targetSummary").innerText(),/Start/);
+    assert.equal(await id("targetSummary").evaluate(el=>el.style.color),"rgb(214, 180, 62)");
+    assert.equal(await id("routeProgress").locator(".destination-leg").count(),1);
     assert.equal(await id("angle").inputValue(),"4.1");
     assert.match(await id("storageStatus").innerText(),/tvPoints/);
     await page.getByText("Import, export and backup",{exact:true}).click();
@@ -79,7 +81,7 @@ test("Chromium migration, navigation, recording, exports and offline reload", as
     assert.equal(record.samples.length,2);
     assert.equal(record.intended.name,"Practice");
     assert.equal(record.samples[1].gap,true);
-    assert.equal(record.version,"4.1a");
+    assert.equal(record.version,"4.2a");
     await id("trackName").fill("Interrupted");
     await id("startTrack").click();
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
@@ -125,13 +127,10 @@ test("Chromium stale GPS and storage exhaustion preserve the last saved sample",
     await id("targetName").fill("Destination");
     await id("latitude").fill("51");
     await id("longitude").fill("0.01");
-    await id("targetElevation").fill("0");
+    await id("targetElevation").fill("100");
     await id("storeTarget").click();
     await id("targetLibrary").selectOption("0");
     await id("useTarget").click();
-    await page.getByText("ILS / GS pressure notes",{exact:true}).click();
-    await id("qfeInput").fill("995.2");
-    await id("qnhInput").fill("1014");
     await id("startGps").click();
     await page.getByText("Historic tracks",{exact:true}).click();
     await id("trackName").fill("Quota test");
@@ -145,18 +144,27 @@ test("Chromium stale GPS and storage exhaustion preserve the last saved sample",
     assert.ok(await id("pointer").isVisible());
     const rotation=await id("pointer").evaluate(el=>el.style.transform);
     await id("openDial").click();
-    assert.equal(await id("dialQfe").textContent(),"995.2 hPa");
-    assert.equal(await id("dialQnh").textContent(),"1014 hPa");
+    assert.equal(await id("dialGpsAltitude").textContent(),"656 ft");
+    assert.equal(await id("dialHeight").textContent(),"-556 ft");
     assert.equal(await id("dialSpeed").textContent(),"SOG 6 kt");
     assert.ok(await id("dialPointer").isVisible());
     assert.equal(await id("dialPointer").evaluate(el=>el.style.transform),rotation);
     const labels=await page.evaluate(()=>window.dialLabels);
     assert.ok(labels.some(({text,color})=>/^[LR] \d+\.\d°$/.test(text)&&color==="#ff5555"));
     assert.ok(labels.some(({text,color})=>/^(Up|Down) \d+\.\d°$/.test(text)&&color==="#ff5555"));
-    await id("closeDial").click();
-    await page.evaluate(()=>window.clockOffset=18000);
+    assert.ok(labels.some(({text})=>/^Try \d+ ft$/.test(text)));
+    await page.evaluate(()=>{
+      window.clockOffset=4000;
+      window.testGPS({coords:{latitude:51.001,longitude:.005,altitude:197,altitudeAccuracy:3,accuracy:3,speed:3,heading:90},timestamp:Date.now()});
+    });
+    await page.waitForFunction(()=>/fpm$/.test(document.getElementById("vsiValue").textContent));
+    assert.equal(await id("vsiNeedle").evaluate(el=>el.style.visibility),"visible");
+    await page.evaluate(()=>window.clockOffset=20000);
     await page.waitForFunction(()=>document.getElementById("gpsStatus").textContent==="STALE GPS FIX");
     assert.equal(await id("bearing").textContent(),"—");
+    assert.equal(await id("dialGpsAltitude").textContent(),"—");
+    assert.equal(await id("vsiValue").textContent(),"—");
+    await id("closeDial").click();
     await page.evaluate(()=>{window.blockSamples=true;window.emitFix();});
     assert.match(await id("trackStatus").textContent(),/storage is full/);
     assert.ok(await id("mainRecording").isHidden());
@@ -164,7 +172,7 @@ test("Chromium stale GPS and storage exhaustion preserve the last saved sample",
       const [entry]=JSON.parse(localStorage.getItem("tvTrackIndexH"));
       return {entry,samples:JSON.parse(localStorage.getItem("tvTrackH:"+entry.id+":0"))};
     });
-    assert.equal(local.samples.length,2);
+    assert.equal(local.samples.length,3);
     assert.match(local.entry.reason,/storage is full/);
   } finally { await browser.close(); }
 });
