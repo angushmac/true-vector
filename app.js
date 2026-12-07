@@ -112,7 +112,7 @@
       referenceTime=null;
       referenceText="";
     } else if(referenceTime===null||now-referenceTime>=2500){
-      referenceText="Try "+Math.round(fp.reference/10)*10+" ft";
+      referenceText="Path: "+Math.round(fp.reference/10)*10+"ft";
       referenceTime=now;
     }
     return referenceText;
@@ -360,6 +360,7 @@
     finally{wakePending=false;}
   }
   document.addEventListener("visibilitychange",keepAwake);
+  function bearingSeparation(a,b){return Math.abs(((a-b+540)%360)-180);}
   let sequenceNear=null;
   function sequence() {
     const old=sequenceFrom, fix=state.fix, target=state.target;
@@ -384,9 +385,14 @@
     if(!sequenceNear||!Number.isFinite(state.track))return;
 
     const uncertainty=Math.max(5,old.accuracy+fix.accuracy);
-    const angle=Math.abs(((current.bearing-state.track+540)%360)-180);
+    const following=route[active+1];
+    const next=distanceAndBearing(fix.latitude,fix.longitude,following.lat,following.lon);
+    const arrowsAvailable=current.metres<=0.5*NM_METRES&&current.metres>fix.accuracy&&next.metres>fix.accuracy;
+    const turnedTowardNext=arrowsAvailable
+      ?bearingSeparation(current.bearing,next.bearing)>120&&bearingSeparation(next.bearing,state.track)<90
+      :bearingSeparation(current.bearing,state.track)>100;
     const receding=current.metres>sequenceNear.range+uncertainty;
-    if(angle>100&&receding&&motion.metres>uncertainty&&(crossed||current.metres>previous.metres)){
+    if(turnedTowardNext&&receding&&motion.metres>uncertainty&&(crossed||current.metres>previous.metres)){
       active++;
       select();
     }
@@ -651,7 +657,7 @@
     const reading=rate===null?"—":Math.round(rate/10)*10+" fpm";
     $("vsiValue").textContent=reading;
     $("vsiNeedle").style.visibility=rate===null?"hidden":"visible";
-    $("vsiNeedle").style.transform="rotate("+(Math.max(-1000,Math.min(1000,rate??0))*.12)+"deg)";
+    $("vsiNeedle").style.transform="rotate("+((-90+Math.max(-1500,Math.min(1500,rate??0))*.06))+"deg)";
     $("gpsVsi").setAttribute("aria-label","GPS vertical speed "+reading);
     $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE"):"—";
     $("dialLeg").style.color=t?color:"white";
@@ -698,7 +704,7 @@
         text(lights.querySelector(".angle-label")?.textContent??"",350,325,"white",15);
         dots.forEach((dot,i)=>circle(326+i*16,342,5,dot.style.color));
         if(final)line(319,352,381,352,"#89939c",2);else{text("(",314,342,"#89939c",15);text(")",386,342,"#89939c",15);}c.restore();
-        if(hint)text(hint,345,366,"#dce7ef",13,true);
+        if(hint)text(hint,345,366,"#dce7ef",15,true);
       }
     }
   }

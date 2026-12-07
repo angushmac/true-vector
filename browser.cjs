@@ -81,7 +81,7 @@ test("Chromium migration, navigation, recording, exports and offline reload", as
     assert.equal(record.samples.length,2);
     assert.equal(record.intended.name,"Practice");
     assert.equal(record.samples[1].gap,true);
-    assert.equal(record.version,"4.2a");
+    assert.equal(record.version,"4.2c");
     await id("trackName").fill("Interrupted");
     await id("startTrack").click();
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
@@ -152,7 +152,7 @@ test("Chromium stale GPS and storage exhaustion preserve the last saved sample",
     const labels=await page.evaluate(()=>window.dialLabels);
     assert.ok(labels.some(({text,color})=>/^[LR] \d+\.\d°$/.test(text)&&color==="#ff5555"));
     assert.ok(labels.some(({text,color})=>/^(Up|Down) \d+\.\d°$/.test(text)&&color==="#ff5555"));
-    assert.ok(labels.some(({text})=>/^Try \d+ ft$/.test(text)));
+    assert.ok(labels.some(({text})=>/^Path: \d+ft$/.test(text)));
     await page.evaluate(()=>{
       window.clockOffset=4000;
       window.testGPS({coords:{latitude:51.001,longitude:.005,altitude:197,altitudeAccuracy:3,accuracy:3,speed:3,heading:90},timestamp:Date.now()});

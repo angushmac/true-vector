@@ -114,11 +114,21 @@ test("Sequencing detects a waypoint crossed between fixes and holds for a distan
   send(0,.003);assert.equal(api.active(),1);
   api.onGpsError({code:3});
 });
+test("Waypoint arrows need more than 120 degrees of separation after a close pass",()=>{
+  const start={name:"WP",lat:0,lon:0,elevation:100};
+  const send=longitude=>api.onPosition({coords:{latitude:0,longitude,altitude:50,
+    altitudeAccuracy:3,accuracy:4,speed:30,heading:90},timestamp:now+=1000});
+  api.setRoute([start,{...start,name:"Shallow split",lat:.002,lon:0}]);
+  send(-.001);send(.001);assert.equal(api.active(),0);
+  api.setRoute([start,{...start,name:"Wide split",lat:.001,lon:.01}]);
+  send(-.001);send(.001);assert.equal(api.active(),1);
+  api.onGpsError({code:3});
+});
 test("Profile hint refreshes every 2.5 seconds and clears on low confidence",()=>{
   api.profileHint(null);
-  assert.equal(api.profileHint({reference:952},0),"Try 950 ft");
-  assert.equal(api.profileHint({reference:881},2499),"Try 950 ft");
-  assert.equal(api.profileHint({reference:881},2500),"Try 880 ft");
+  assert.equal(api.profileHint({reference:952},0),"Path: 950ft");
+  assert.equal(api.profileHint({reference:881},2499),"Path: 950ft");
+  assert.equal(api.profileHint({reference:881},2500),"Path: 880ft");
   assert.equal(api.profileHint({reference:870,low:true},2501),"");
 });
 test("RNP-style round trip and explicit unsupported or unknown inputs",()=>{
