@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const version = "4.2c";
+  const version = "4.2d";
   const schema = "true-vector-library/1";
   const feetPerMetre = 3.280839895;
   const copy = value => JSON.parse(JSON.stringify(value));

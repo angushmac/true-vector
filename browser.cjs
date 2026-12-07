@@ -69,6 +69,12 @@ test("Chromium migration, navigation, recording, exports and offline reload", as
     assert.ok(await id("dialRecording").isVisible());
     await id("dialMap").click();
     assert.ok(await id("mapRecording").isVisible());
+    for(const height of [844,568]){
+      await page.setViewportSize({width:390,height});
+      const notice=await id("mapBeta").boundingBox(), back=await id("mapBack").boundingBox();
+      assert.ok(notice.y+notice.height<back.y);
+    }
+    await page.setViewportSize({width:390,height:844});
     await id("closeView").click();
     await id("stopTrack").click();
     const kml=await download("downloadTrack");
@@ -81,7 +87,7 @@ test("Chromium migration, navigation, recording, exports and offline reload", as
     assert.equal(record.samples.length,2);
     assert.equal(record.intended.name,"Practice");
     assert.equal(record.samples[1].gap,true);
-    assert.equal(record.version,"4.2c");
+    assert.equal(record.version,"4.2d");
     await id("trackName").fill("Interrupted");
     await id("startTrack").click();
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});

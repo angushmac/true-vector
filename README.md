@@ -1,16 +1,18 @@
-# True Vector v4.2c BETA
+# True Vector v4.2d BETA
 
 This experimental ground-test release improves automatic waypoint handoff and the MAIN and ILS / GS displays.
 
 - **Waypoint handoff** checks whether two recent fixes passed within 180 m of the active waypoint, including a pass between fixes. It retains recent closest-approach evidence for up to 15 seconds so a delayed track direction can still confirm the handoff. When both waypoint arrows are available, the app advances after a close pass once the arrows differ by more than 120° and the GPS track is generally toward the following waypoint. It also checks that distance is growing from the closest approach and that movement exceeds reported horizontal uncertainty. Outside the two-arrow display range it falls back to the previous track-relative check. Manual Back and Fwd remain available.
 - **ILS / GS** has larger, MAIN-style pointers, bigger dotted-bar labels and slightly larger GPS altitude and distance readouts.
 - **PAPI reference** shows an experimental “Path: 950ft” style value in larger type on both screens, rounded to the nearest 10 ft and refreshed about every 2.5 seconds when the existing profile is available and GPS confidence is adequate. The value comes from the same profile as the lights and can rise on a climbing leg.
-- **GPS VSI** is a small dial at the upper left of the rose with a lightly smoothed GPS vertical-speed estimate and a numeric feet-per-minute readout. It uses the left half of the dial. Zero is at 9 o’clock, and the ticks marked 5 represent 500 fpm climb at 10 o’clock and 500 fpm descent at 8 o’clock. The reading clears after GPS interruption or when usable altitude data runs out.
+- **GPS VSI** is a small dial at the upper left of the rose with a lightly smoothed GPS vertical-speed estimate and a numeric feet-per-minute readout. It uses the left half of the dial. Zero is at 9 o’clock, and the ticks marked 5 represent 500 fpm climb at 10:30 and 500 fpm descent at 7:30. The needle flashes red beyond ±950 fpm, and the numeric rate sits at the upper right. The reading clears after GPS interruption or when usable altitude data runs out.
 - **MAIN targets** use yellow for intermediate waypoints and red for the destination.
 
-All 16 automated tests passed, including two Chromium scenarios. Aircraft and physical iPhone testing were outside this run. GPS-derived indications remain experimental. Browser altitude uses the WGS84 ellipsoid and can differ from the stored waypoint elevation datum. Use this release for ground testing only.
+The MAP BETA notice has its own line above Back and Fwd. The release includes a dark compass rose Home Screen icon and a dedicated Apple touch icon.
 
-For GitHub Pages, extract the ZIP and upload the seven web app files to the folder containing your existing index.html. The included [v4.0h source review](RELEASE-NOTES.md) describes the earlier library and recording changes.
+All 17 automated tests passed, including two Chromium scenarios. Aircraft and physical iPhone testing were outside this run. GPS-derived indications remain experimental. Browser altitude uses the WGS84 ellipsoid and can differ from the stored waypoint elevation datum. Use this release for ground testing only.
+
+For GitHub Pages, extract the ZIP and upload the eight web app files to the folder containing your existing index.html. The included [v4.0h source review](RELEASE-NOTES.md) describes the earlier library and recording changes.
 
 ## Previous versions
 

@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#101820">
   <meta name="description" content="Offline-capable GPS distance, true bearing, slope and ETA instrument.">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <title>True Vector</title>
@@ -13,7 +14,7 @@
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand">TRUE VECTOR <span class="version">V4.2c · BETA</span></div>
+      <div class="brand">TRUE VECTOR <span class="version">V4.2d · BETA</span></div>
       <span class="recording-mark" id="mainRecording" hidden></span><div class="status" id="gpsStatus" role="status" aria-live="polite">GPS NOT STARTED</div>
     </header>      <div class="form-actions gps-actions">
         <button type="button" id="startGps" class="primary">Start GPS</button>
@@ -24,7 +25,7 @@
       <div class="target-name" id="targetSummary">No target selected</div>
       <div id="routeProgress" aria-label="Route sequence"></div><div class="target-meta" id="targetMeta">Enter coordinates below</div>
     </section><div class="view-buttons"><button id="viewRoute" type="button" aria-pressed="false">MAP</button><button id="openDial" type="button">ILS / GS</button></div></div>
-    <section id="routeView" hidden aria-label="Experimental route overview"><span class="recording-mark map-recording" id="mapRecording" hidden></span><div id="mapNav" hidden><button id="closeView">To Main</button><button id="mapDial">ILS / GS</button></div><div id="mapLegs" hidden><button id="mapBack">Back</button><button id="mapFwd">Fwd</button></div><canvas id="routeCanvas" role="img" aria-label="North-up oblique route diagram"></canvas></section>
+    <section id="routeView" hidden aria-label="Experimental route overview"><span class="recording-mark map-recording" id="mapRecording" hidden></span><div id="mapNav" hidden><button id="closeView">To Main</button><button id="mapDial">ILS / GS</button></div><canvas id="routeCanvas" role="img" aria-label="North-up oblique route diagram"></canvas><div class="map-footer"><div id="mapBeta">BETA · NOT FOR FLIGHT NAVIGATION</div><div id="mapLegs" hidden><button id="mapBack">Back</button><button id="mapFwd">Fwd</button></div></div></section>
 
     <section id="dialPage" hidden aria-label="Experimental GPS dial">
       <div class="dial-head"><strong>GPS · ILS / GS SIMULATION <span class="recording-mark" id="dialRecording" hidden></span></strong><div class="dial-nav"><button id="closeDial">To Main</button><button id="dialMap">MAP</button></div></div>

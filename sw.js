@@ -1,5 +1,5 @@
-const CACHE = "true-vector-v4.2c";
-const ASSETS = ["./","./index.html","./styles.css","./data.js","./app.js","./manifest.webmanifest","./icon.svg"];
+const CACHE = "true-vector-v4.2d";
+const ASSETS = ["./","./index.html","./styles.css","./data.js","./app.js","./manifest.webmanifest","./icon.svg","./apple-touch-icon.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

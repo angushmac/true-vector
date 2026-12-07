@@ -93,7 +93,7 @@ input[type=password],select{width:100%;min-height:44px;background:#0e171e;color:
 #routeView.latched{pointer-events:auto;z-index:105} #closeView{position:absolute;right:12px;top:42px;z-index:2} #closeView[hidden]{display:none}
 
 /* v4.0g layout preview */
-#mapNav{position:absolute;right:12px;top:max(64px,env(safe-area-inset-top));display:flex;gap:6px;z-index:2} #mapNav[hidden],#mapLegs[hidden]{display:none} #mapNav #closeView{position:static} #mapNav button{font-size:12px;min-height:36px;padding:6px 10px} #mapLegs{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:14px;right:14px;display:flex;gap:10px} #mapLegs button,.main-leg-actions button{flex:1} .main-leg-actions{display:flex;gap:10px;margin:5px 0} .dial-nav{display:flex;flex-direction:column;gap:5px} .dial-nav button{min-height:36px;padding:6px 12px} .dial-leg{text-align:center;font-weight:750;margin:4px 0 8px} .distance-value #distance{font-size:clamp(64px,20vw,106px)} #heightDiff{font-size:clamp(39px,11vw,52px)} #papi .angle-label{font-size:15px} #dialDistance,#dialHeight{font-size:23px} .distance-block{padding:12px 0} .metric{padding-top:10px;padding-bottom:10px} #dialFlags{min-height:32px;padding:5px} #dialCanvas{max-width:min(480px,52dvh)}
+#mapNav{position:absolute;right:12px;top:max(64px,env(safe-area-inset-top));display:flex;gap:6px;z-index:2} #mapNav[hidden],#mapLegs[hidden]{display:none} #mapNav #closeView{position:static} #mapNav button{font-size:12px;min-height:36px;padding:6px 10px} #mapLegs{display:flex;gap:10px} #mapLegs button,.main-leg-actions button{flex:1} .main-leg-actions{display:flex;gap:10px;margin:5px 0} .dial-nav{display:flex;flex-direction:column;gap:5px} .dial-nav button{min-height:36px;padding:6px 12px} .dial-leg{text-align:center;font-weight:750;margin:4px 0 8px} .distance-value #distance{font-size:clamp(64px,20vw,106px)} #heightDiff{font-size:clamp(39px,11vw,52px)} #papi .angle-label{font-size:15px} #dialDistance,#dialHeight{font-size:23px} .distance-block{padding:12px 0} .metric{padding-top:10px;padding-bottom:10px} #dialFlags{min-height:32px;padding:5px} #dialCanvas{max-width:min(480px,52dvh)}
 
 #dialCourse{text-align:center;font-size:23px;font-weight:700;color:white;margin:2px 0;}
 
@@ -122,10 +122,20 @@ input[type=password],select{width:100%;min-height:44px;background:#0e171e;color:
 .vsi-face { position: relative; height: clamp(54px, 18vw, 72px); aspect-ratio: 1 / 2; border: 1px solid #89939c; border-radius: 100% 0 0 100% / 50% 0 0 50%; background: #080f16; color: #dce7ef; }
 .vsi-zero, .vsi-down, .vsi-up { position: absolute; font-size: 9px; line-height: 1; transform: translateY(-50%); }
 .vsi-zero { top: 50%; left: 13%; }
-.vsi-down { top: 69%; left: 25%; }
-.vsi-up { top: 31%; left: 25%; }
+.vsi-down { top: 78%; left: 36%; }
+.vsi-up { top: 22%; left: 36%; }
 .vsi-up::before, .vsi-down::before { content: ""; position: absolute; width: 4px; height: 1px; top: 50%; right: 100%; margin-right: 1px; background: #89939c; }
-.vsi-up::before { transform: rotate(30deg); }
-.vsi-down::before { transform: rotate(-30deg); }
+.vsi-up::before { transform: rotate(45deg); }
+.vsi-down::before { transform: rotate(-45deg); }
 .vsi-needle { position: absolute; right: -1px; top: 16%; width: 2px; height: 34%; background: #fff; transform-origin: 50% 100%; visibility: hidden; }
 #vsiValue { color: #dce7ef; white-space: nowrap; }
+
+
+#routeView:not([hidden]) { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#routeCanvas { min-height: 0; }
+.map-footer { display: grid; gap: 8px; padding: 0 14px max(12px, env(safe-area-inset-bottom)); }
+#mapBeta { color: #f3c66b; font-size: 11px; }
+#vsiValue { position: absolute; top: 0; left: calc(100% + 4px); }
+.vsi-needle.vsi-limit { background: #ff5555; animation: vsi-alert 1s step-end infinite; }
+@keyframes vsi-alert { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { .vsi-needle.vsi-limit { animation: none; } }

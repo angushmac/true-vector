@@ -563,7 +563,7 @@
     const pts=route.map(t=>point(t.lat,t.lon,t.elevation));
     const phone=fix&&Number.isFinite(fix.latitude)&&Number.isFinite(fix.longitude)?point(fix.latitude,fix.longitude,Number.isFinite(fix.altitude)?fix.altitude*FT_PER_METRE:null):null;
     const cx=w/2,cy=h*.59;
-    const left=14,right=w-14,top=Math.min(h*.42,90+route.length*15),bottom=h-146;
+    const left=14,right=w-14,top=Math.min(h*.42,90+route.length*15),bottom=h-64;
     const close=!!(fresh&&phone&&Math.hypot(phone.e,phone.n)<=4*NM_METRES&&pts.slice(active).every(p=>Math.hypot(p.e,p.n)<=4*NM_METRES));
     let scale=(w-28)/(8*NM_METRES);
     const fit=close?[...pts.slice(active),phone]:routeName?pts:phone?[...pts,phone]:pts;
@@ -588,10 +588,9 @@
     if(phone){const color=fresh?"#ffdb55":"#f07878",a=marker(phone,color,true);if(!inside(phone)){const label=`YOU ${(Math.hypot(phone.e,phone.n)/NM_METRES).toFixed(1)} NM${fresh?"":" STALE"}`;text(label,Math.max(75,Math.min(w-75,a[0])),Math.max(top+25,Math.min(bottom-12,a[1]+(a[1]<cy?18:-12))),color,12,"center");}else text(fresh?"YOU":"YOU STALE",a[0]+9,a[1]-8,color,11);}
     c.restore();
     pts.forEach((p,i)=>text(`${i+1} ${nameOf(route[i]).slice(0,22)} · ${route[i].elevation??"?"} ft`,16,68+i*15,i===active?"white":"#a9bac6",11));
-    text(`Range ${close?"4 NM close-in nominal":((w-28)/scale/NM_METRES/2).toFixed(1)+" NM half-width"} · Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-130,"#9cabb6",11);
-    text(!fix?"GPS unavailable — route only":!fresh?"STALE GPS — last known position":`GPS horizontal ±${Number.isFinite(fix.accuracy)?Math.round(fix.accuracy)+" m":"?"} · vertical ${Number.isFinite(fix.altitudeAccuracy)?"±"+Math.round(fix.altitudeAccuracy*FT_PER_METRE)+" ft":"unknown"}`,16,h-112,!fresh?"#f3c66b":"#9cabb6",11);
-    text("Unknown heights shown on base plane · no terrain",16,h-94,"#9cabb6",11);
-    text("BETA · NOT FOR FLIGHT NAVIGATION",16,h-76,"#f3c66b",11);
+    text(`Range ${close?"4 NM close-in nominal":((w-28)/scale/NM_METRES/2).toFixed(1)+" NM half-width"} · Vertical ×${exaggeration} · ${datum===null?"destination altitude unknown":"relative to destination"}`,16,h-48,"#9cabb6",11);
+    text(!fix?"GPS unavailable — route only":!fresh?"STALE GPS — last known position":`GPS horizontal ±${Number.isFinite(fix.accuracy)?Math.round(fix.accuracy)+" m":"?"} · vertical ${Number.isFinite(fix.altitudeAccuracy)?"±"+Math.round(fix.altitudeAccuracy*FT_PER_METRE)+" ft":"unknown"}`,16,h-30,!fresh?"#f3c66b":"#9cabb6",11);
+    text("Unknown heights shown on base plane · no terrain",16,h-12,"#9cabb6",11);
   }
   function viewLoop(){if(viewPanel.hidden)return;drawOverview();viewFrame=requestAnimationFrame(viewLoop);}
   function showView(){viewPanel.hidden=false;viewButton.setAttribute("aria-pressed","true");viewLoop();latchTimer=setTimeout(()=>{latched=true;viewPanel.classList.add("latched");$("mapNav").hidden=false;$("mapLegs").hidden=false;},3000);}
@@ -644,6 +643,16 @@
       if(mainId==="nextTrack")copy.textContent=source.textContent;
     }
   }
+  function vsiDisplay(rate) {
+    if(rate===null)return {reading:"—",angle:-90,alert:false};
+    const rounded=Math.round(Math.abs(rate)/10)*10;
+    const sign=rounded===0?"":rate<0?"−":"+";
+    return {
+      reading:sign+String(rounded).padStart(3,"0")+" fpm",
+      angle:-90+Math.max(-1000,Math.min(1000,rate))*.09,
+      alert:Math.abs(rate)>950
+    };
+  }
   function drawDial(){
     const {t,f,final,fresh,good,q,lateral,vertical,course,fp,verticalGood}=deviations();
     const color=legColour(final), rad=Math.PI/180;
@@ -654,11 +663,12 @@
     $("dialGpsAltitude").textContent=gpsAltitudeFeet===null?"—":Math.round(gpsAltitudeFeet)+" ft";
     mirrorDialPointers(fresh&&!!t);
     const rate=fresh&&vsiTime!==null&&Date.now()-vsiTime<6000?vsiRate:null;
-    const reading=rate===null?"—":Math.round(rate/10)*10+" fpm";
+    const {reading,angle,alert}=vsiDisplay(rate);
     $("vsiValue").textContent=reading;
     $("vsiNeedle").style.visibility=rate===null?"hidden":"visible";
-    $("vsiNeedle").style.transform="rotate("+((-90+Math.max(-1500,Math.min(1500,rate??0))*.06))+"deg)";
-    $("gpsVsi").setAttribute("aria-label","GPS vertical speed "+reading);
+    $("vsiNeedle").style.transform="rotate("+angle+"deg)";
+    $("vsiNeedle").classList.toggle("vsi-limit",alert);
+    $("gpsVsi").setAttribute("aria-label",rate===null?"GPS vertical speed unavailable":"GPS vertical speed "+reading);
     $("dialLeg").textContent=t?(final?"FINAL":"INTERMEDIATE"):"—";
     $("dialLeg").style.color=t?color:"white";
     

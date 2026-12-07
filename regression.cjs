@@ -44,7 +44,7 @@ test("KML encodes timestamps, XML names, gap segments and altitude modes",()=>{
 
 // Expose functions from the shipped script in an isolated DOM stub.
 const code=fs.readFileSync(path.join(__dirname,"../app.js"),"utf8");
-const source=code.replace(/\}\)\(\);\s*$/,"globalThis.testApi={distanceAndBearing,destinationWhites,profile,deviations,mapPoint,profileHint,parseRnp,state,onPosition,onGpsError,setRoute:(r,i=0)=>{route=r;active=i;select(false);},active:()=>active};})();");
+const source=code.replace(/\}\)\(\);\s*$/,"globalThis.testApi={distanceAndBearing,destinationWhites,profile,deviations,mapPoint,profileHint,vsiDisplay,parseRnp,state,onPosition,onGpsError,setRoute:(r,i=0)=>{route=r;active=i;select(false);},active:()=>active};})();");
 const elements=new Map();
 const element=id=>{
   if(!elements.has(id))elements.set(id,{value:id==="angle"?"3.5":"",hidden:true,dataset:{},style:{},classList:{add(){},remove(){},toggle(){}},
@@ -140,4 +140,14 @@ test("RNP-style round trip and explicit unsupported or unknown inputs",()=>{
   assert.throws(()=>api.parseRnp("001\tRF\tSTART\t51\t-1\t0\n002\tTF\tEND\t51\t-1\t0"),/unsupported non-final/);
   assert.throws(()=>api.parseRnp("001\tIF\tSTART\t\t-1\t0"),/coordinates/);
   assert.equal(api.parseRnp("RNP 001 IF START 1200 - 510000N 0010000W").targets[0].elevation,1200);
+});
+
+
+test("VSI aligns to the 500 fpm ticks and flashes only beyond 950 fpm",()=>{
+  assert.equal(api.vsiDisplay(0).reading,"000 fpm");
+  assert.equal(api.vsiDisplay(500).angle,-45);
+  assert.equal(api.vsiDisplay(-500).angle,-135);
+  for(const rate of [-950,950])assert.equal(api.vsiDisplay(rate).alert,false);
+  for(const rate of [-951,951])assert.equal(api.vsiDisplay(rate).alert,true);
+  assert.equal(api.vsiDisplay(null).alert,false);
 });
